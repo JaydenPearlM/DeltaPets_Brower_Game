@@ -856,7 +856,6 @@ export default function PetDetailsPanel({
                 <div className="petRepoSupplySlot" />
                 <div className="petRepoSupplySlot" />
                 <div className="petRepoSupplySlot" />
-                <p className="petRepoSupplyShelfHint">Care Items go here</p>
               </div>
 
               <div className="petRepoSceneInner">
