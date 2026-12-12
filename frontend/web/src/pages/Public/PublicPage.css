@@ -1,0 +1,57 @@
+.publicPageHeader {
+  padding: 22px;
+  margin-bottom: 10px;
+}
+
+.publicPageHeader .logoBlock {
+  position: relative;
+  width: fit-content;
+  text-decoration: none;
+}
+
+.publicPage {
+  padding: clamp(30px, 5vw, 64px);
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
+.publicPageCopy {
+  max-width: 76ch;
+  margin-inline: auto;
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.publicPage h1 {
+  font-family: var(--font-heading);
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  line-height: 1.3;
+}
+
+.publicPage h2 {
+  font-family: var(--font-heading);
+  font-size: 1.2rem;
+  line-height: 1.4;
+  margin-top: 2rem;
+}
+
+.publicPage a {
+  color: var(--dp-cyber-cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.publicPage li + li { margin-top: 0.5rem; }
+.publicPage p { margin-block: 1rem; }
+.publicPageReview { border-left: 3px solid var(--dp-cyber-cyan); padding-left: 1rem; }
+
+@media (max-width: 640px) {
+  .publicPageRoot > .appContent { padding-inline: 10px; }
+  .publicPage { --dp-standard-panel-inset-gap: 10px; }
+  .publicPage ul { padding-left: 1.2rem; }
+}
+#root:has(.publicPageRoot) {
+  height: auto;
+  min-height: 100vh;
+}

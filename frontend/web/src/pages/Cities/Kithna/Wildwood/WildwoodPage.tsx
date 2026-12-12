@@ -369,6 +369,12 @@ export default function WildwoodPage() {
           <Link to="/cities/kithna">← Back to Kithna</Link>
         </nav>
 
+        <p className="ww-rotate-hint" role="note">
+          Turn your phone sideways for the best Wildwood experience. If the screen
+          stays upright, turn off rotation lock. You can also keep playing upright.
+          Turn your phone upright again after returning to Kithna.
+        </p>
+
         {departureError && (
           <p className="ww-error" role="alert">
             {departureError}
