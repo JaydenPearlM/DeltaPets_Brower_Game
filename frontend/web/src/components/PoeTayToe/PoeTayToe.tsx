@@ -114,7 +114,7 @@ export default function PoeTayToe({ locationKey }: { locationKey: string }) {
       setDiscovery(null);
       setSelectedLocation("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to move Poe Tay Toe. Your reward is saved.");
+      setError(err instanceof ApiError ? err.message : "Unable to move Patato. Your reward is saved.");
     } finally {
       await loadStatus();
       setBusy(false);
@@ -126,13 +126,13 @@ export default function PoeTayToe({ locationKey }: { locationKey: string }) {
   const showPotato = status?.locationKey === locationKey && status.available && status.canFind;
   return <>
     {showPotato && <div className="poeTayToeSlot">
-      <button type="button" className="poeTayToe" aria-label="Poe Tay Toe"
+      <button type="button" className="poeTayToe" aria-label="Patato"
         title="...is that a potato?" onClick={handleFind} disabled={busy}>
         <img src={potatoImage} alt="" aria-hidden="true" />
       </button>
     </div>}
-    <DpPopupWindow open={open} onClose={() => setOpen(false)} label="Poe Tay Toe" className="poeTayToePopup dp-blue-grid-panel">
-      <h2>{discovery ? "POE TAY TOE FOUND!" : "POE TAY TOE"}</h2>
+    <DpPopupWindow open={open} onClose={() => setOpen(false)} label="Patato" className="poeTayToePopup dp-blue-grid-panel">
+      <h2>{discovery ? "PATATO FOUND!" : "PATATO"}</h2>
       <div className="poeTayToeFoundIcon" aria-hidden="true">🥔</div>
       {discovery && <>
         <p className="poeTayToeFlavor">He appears mildly inconvenienced.</p>
@@ -152,9 +152,9 @@ export default function PoeTayToe({ locationKey }: { locationKey: string }) {
         </div>
         <button type="button" className="poeTayToeHideButton btn btn-gold" onClick={handleHide}
           disabled={!selectedLocation || busy || selectedLocation === status.locationKey}>
-          {busy ? "Relocating..." : "Hide Poe Tay Toe"}
+          {busy ? "Relocating..." : "Hide Patato"}
         </button>
-      </> : discovery && <p>Poe Tay Toe is on his way. Your discovery reward is saved.</p>}
+      </> : discovery && <p>Patato is on his way. Your discovery reward is saved.</p>}
       {error && <p className="poeTayToeError" role="alert">{error}</p>}
       <button type="button" className="poeTayToeHideButton btn" onClick={() => setOpen(false)}>Close</button>
     </DpPopupWindow>

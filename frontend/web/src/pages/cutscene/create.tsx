@@ -1417,6 +1417,14 @@ const css = `
   animation:dpcSignalBlink 0.9s steps(1) infinite;
 }
 
+/* Leave room for the existing 4.24x impact animation on desktop. */
+@media (min-width: 641px) {
+  .dpc-syslabel{
+    font-size:clamp(7px, 1.11vw, 18px);
+    letter-spacing:clamp(1px, .278vw, 5px);
+  }
+}
+
 .dpc-syslabel--cyan{
   color:rgba(120,230,255,0.8);
   text-shadow:0 0 14px rgba(120,230,255,0.5);

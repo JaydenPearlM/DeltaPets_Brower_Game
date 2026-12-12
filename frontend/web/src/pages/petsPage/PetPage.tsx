@@ -97,6 +97,7 @@ type StarterMerchantState = {
 };
 
 type CareCurrentResponse = {
+  delta_balances?: Record<string, number>;
   pet: PetRecord | null;
   stats: PetStatsRow | null;
   elements: PetElementsRow | null;
@@ -240,6 +241,7 @@ export default function PetPage() {
   const { user, loading: authLoading } = useAuth();
   const { phase } = useDeltaTime();
   const [pet, setPet] = useState<PetRecord | null>(null);
+  const [deltaBalances, setDeltaBalances] = useState<Record<string, number> | null>(null);
   const [stats, setStats] = useState<PetStatsRow | null>(null);
   const [elements, setElements] = useState<PetElementsRow | null>(null);
   const [team, setTeam] = useState<TeamCardPet[]>([]);
@@ -295,6 +297,7 @@ export default function PetPage() {
   useEffect(() => {
     setPet(null);
     setStats(null);
+    setDeltaBalances(null);
     setElements(null);
     setTeam([]);
     setStarterMerchant(null);
@@ -330,6 +333,7 @@ export default function PetPage() {
 
         setPet(nextPet);
         setStats(nextStats);
+        setDeltaBalances(json.delta_balances ?? null);
         setElements(nextElements);
         setTeam(nextTeam);
         setStarterMerchant(json.starter_merchant ?? null);
@@ -944,7 +948,7 @@ export default function PetPage() {
                 corruptedEggsHatched={safeNum(pet.corrupted_eggs_hatched, 0)}
                 hatchedAt={pet.hatched_at ?? null}
                 favoriteCareAction={null}
-                elementRows={elementRows}
+                elementRows={deltaBalances ? elementRows.map(row => row.key === "null" ? row : { ...row, value: deltaBalances[row.key] ?? 0 }) : []}
               />
             </div>
           </section>

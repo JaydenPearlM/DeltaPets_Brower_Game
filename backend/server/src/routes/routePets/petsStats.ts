@@ -2,7 +2,8 @@
 
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import type { BaseStatsTemplate } from "./petsType";
-import { maximumMp } from "../../shared/battle/mana";
+import { calculateKithStats } from "../../shared/pets/statCalculation";
+import { isVoidborneLine } from "../../shared/pets/species/voidborne";
 
 /** Shape of a row from the pet_stats table */
 type PetStatsRow = {
@@ -111,7 +112,7 @@ export async function fetchTotalPoints(petId: string) {
     fetchAllocTotals(petId),
     supabaseAdmin
       .from("pets")
-      .select("passive_trait_id, passive_trait_key")
+      .select("passive_trait_id, passive_trait_key, growth_strong_stats, growth_weak_stat, line, stage")
       .eq("id", petId)
       .maybeSingle(),
   ]);
@@ -155,31 +156,11 @@ export async function fetchTotalPoints(petId: string) {
     }
   }
 
-  const passiveHp = Number(passiveEffects.hp ?? 0);
-  const passiveAtk = Number(passiveEffects.atk ?? 0);
-  const passiveMagi = Number(passiveEffects.magi ?? 0);
-  const passiveDef = Number(passiveEffects.def ?? 0);
-  const passiveSpd = Number(passiveEffects.spd ?? 0);
-  const passiveMana = Number(passiveEffects.mana ?? 0);
-
-  // base(10) + iv(7) + passive trait => total points at level 1
-  // base(10) + iv(7) => 17 basic stat points at level 1.
-  // Passive traits are displayed separately as modifiers.
-  const total = {
-    hp: (base.hp ?? 0) + alloc.hp,
-    atk: (base.atk ?? 0) + alloc.atk,
-    magi: (base.magi ?? 0) + alloc.magi,
-    def: (base.def ?? 0) + alloc.def,
-    spd: (base.spd ?? 0) + alloc.spd,
-    mana: (base.mana ?? 0) + (alloc.mana ?? 0),
-  };
-
-  const total_points =
-    total.hp + total.atk + total.magi + total.def + total.spd + total.mana;
-
-  // Your rule: displayed HP = (hp stat) * 2
-  const hp_display = total.hp * 2;
-
-  return { base, alloc, total, total_points, hp_display,
-    mpMax: maximumMp(total.mana, passiveEffects.mana ?? 0) };
+  const pet = petResult.data;
+  const calculated = calculateKithStats(base, alloc,
+    pet?.growth_strong_stats ?? [], pet?.growth_weak_stat || null, passiveEffects,
+    pet?.stage !== "egg" && !isVoidborneLine(pet?.line));
+  const { total } = calculated;
+  const total_points = Object.values(total).reduce((sum, value) => sum + value, 0);
+  return { base, alloc, total, total_points, hp_display: calculated.hpMax, mpMax: calculated.mpMax };
 }

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate, useLocation } from "react-router-dom";
 import App from "../App";
+import PublicPage from "../../pages/Public/PublicPage";
 import { useAuth } from "../providers/useAuth";
 import AuthCallback from "./AuthCallback";
 import FirstEntry from "./FirstEntry";
@@ -80,6 +81,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 export const router = createBrowserRouter([
+  ...(["support", "privacy-policy", "terms-of-service"] as const).map((page) => ({
+    path: `/${page}`,
+    element: <PublicPage page={page} />,
+  })),
   {
     path: "/showcase",
     element: withSuspense(<FirstRevealTrailer />),

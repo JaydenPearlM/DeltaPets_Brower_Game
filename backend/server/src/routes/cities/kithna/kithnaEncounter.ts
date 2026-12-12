@@ -718,6 +718,13 @@ kithnaRouter.post(
             error: `Not enough ${currency} to recover this Delta.`,
           });
         }
+        if (recoveryError.code === "P0001" && [
+          "That Delta was not found.", "That Delta has not run away.",
+          "The recovery window for that Delta has expired.",
+          "Kith storage is full. Make room before continuing.",
+        ].includes(recoveryError.message)) {
+          return res.status(409).json({ error: recoveryError.message });
+        }
         throw recoveryError;
       }
 
@@ -768,7 +775,7 @@ kithnaRouter.post(
       logger.error("[kithna/lost-registry/recover] failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Failed to recover Delta.",
+        error: "Could not recover this Kith. Please refresh the Registry and try again.",
       });
     }
   },

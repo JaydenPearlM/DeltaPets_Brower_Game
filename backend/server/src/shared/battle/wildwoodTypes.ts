@@ -6,6 +6,7 @@ import type {
 } from "../../battle/battleTypes";
 
 export type { BattleAction, BattleRow, BattleState };
+export const WILDWOOD_DISCOVERY_WINDOW_MS = 2_000;
 export type WildwoodXpReward = {
   petId: string;
   amount: number;
@@ -32,9 +33,10 @@ export type WildwoodRoomView = {
   questProgressTarget: number | null;
   itemClaimed: boolean;
   // Null/absent preserves discoveries created before timed opportunities shipped.
-  itemOpportunity?: { availableAt: string; expiresAt: string } | null;
+  itemOpportunity?: { availableAt: string; expiresAt: string; rarity?: number } | null;
   xpReward?: WildwoodXpReward | null;
   xpRewards?: WildwoodXpReward[];
+  deltaRewards?: { enemyId: string; element: string; slug: string; amount: number }[];
 };
 export type WildwoodSession = {
   team: WildwoodTeamMember[];

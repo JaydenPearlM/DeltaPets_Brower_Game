@@ -4146,3 +4146,101 @@ body:has(.dpc-root) .appCopyright {
 }
 }
 /* 09 — Device-specific exceptions: none. Layout uses CSS viewport ranges only. */
+
+/* Wildwood only: respond to physical rotation; never rotate or lock the page. */
+.ww-workspace .ww-rotate-hint {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 640px) {
+  .ww-workspace .ww-rotate-hint {
+    display: block;
+    margin: 0 0 16px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-width: 960px) and (max-height: 500px) {
+  .ww-page.ww-title-panel,
+  .ww-page.ww-workspace {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    margin: 8px auto !important;
+    /* Retain the established panel-border clearance and safe-area insets. */
+    padding: max(34px, env(safe-area-inset-top, 0px))
+      max(34px, env(safe-area-inset-right, 0px))
+      max(34px, env(safe-area-inset-bottom, 0px))
+      max(34px, env(safe-area-inset-left, 0px)) !important;
+  }
+
+  .ww-page.ww-workspace .ww-navigation {
+    margin: 0 0 12px;
+  }
+
+  .ww-page.ww-workspace .ww-navigation a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .ww-page.ww-workspace .ww-dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .ww-page.ww-workspace .ww-dashboard > * {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+
+  .ww-page.ww-workspace .ww-battle-column { grid-area: 1 / 1 / 2 / -1; }
+  .ww-page.ww-workspace .ww-skills-panel { grid-area: 2 / 1 / 3 / -1; }
+  .ww-page.ww-workspace .ww-team-panel { grid-area: 3 / 1 / 4 / -1; }
+  .ww-page.ww-workspace .ww-trail-column { grid-area: 4 / 1 / 5 / -1; }
+  .ww-page.ww-workspace .ww-inventory { grid-area: 5 / 1 / 6 / -1; }
+  .ww-page.ww-workspace .ww-log-panel { grid-area: 6 / 1 / 7 / -1; }
+
+  .ww-page.ww-workspace .ww-art-panel .ww-scene > svg.ww-scene__art,
+  .ww-page.ww-workspace .pve-field {
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .ww-page.ww-workspace .ww-inventory,
+  .ww-page.ww-workspace .ww-skills-panel,
+  .ww-page.ww-workspace .ww-log-panel {
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .ww-page.ww-workspace .skillChamberControlsRow {
+    flex-wrap: wrap;
+  }
+
+  .ww-page.ww-workspace button,
+  .ww-page.ww-workspace select {
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  .ww-page.ww-workspace .ww-field-heading {
+    flex-wrap: wrap;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (min-width: 740px) and (max-width: 960px) and (max-height: 500px) {
+  .ww-page.ww-workspace .ww-dashboard {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  }
+  .ww-page.ww-workspace .ww-battle-column { grid-area: 1 / 1; }
+  .ww-page.ww-workspace .ww-team-panel { grid-area: 1 / 2; }
+  .ww-page.ww-workspace .ww-trail-column { grid-area: 3 / 2; }
+  .ww-page.ww-workspace .ww-inventory { grid-area: 3 / 1; }
+  .ww-page.ww-workspace .ww-log-panel { grid-area: 4 / 1 / 5 / -1; }
+}

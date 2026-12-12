@@ -11,6 +11,7 @@ export type BattleParticipantInput = {
   id: string;
   sourcePetId?: string;
   speciesId: string;
+  stage?: string;
   name: string;
   side: BattleSide;
   row: BattleRow;

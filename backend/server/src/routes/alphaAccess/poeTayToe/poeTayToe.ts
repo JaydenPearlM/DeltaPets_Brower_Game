@@ -26,13 +26,13 @@ poeTayToeRouter.get("/", requireUser, async (req: AuthedRequest, res: Response) 
     return res.json({ ...data, locations: LOCATIONS });
   } catch (error) {
     logger.error("[poe-tay-toe] failed to load state", error);
-    return res.status(503).json({ error: "Poe Tay Toe is unavailable. Please try again later." });
+    return res.status(503).json({ error: "Patato is unavailable. Please try again later." });
   }
 });
 
 poeTayToeRouter.post("/find", requireUser, async (req: AuthedRequest, res: Response) => {
   if (!validLocation(req.body?.locationKey) || !validId(req.body?.version)) {
-    return res.status(400).json({ error: "Refresh the page to find Poe Tay Toe." });
+    return res.status(400).json({ error: "Refresh the page to find Patato." });
   }
   try {
     const { data, error } = await supabaseAdmin.rpc("claim_poe_tay_toe_v2", {
@@ -41,7 +41,7 @@ poeTayToeRouter.post("/find", requireUser, async (req: AuthedRequest, res: Respo
     if (error) throw error;
     if (!data?.claimed) {
       return res.status(409).json({
-        error: data?.reason === "cooldown" ? "You already found Poe Tay Toe. Try again after your two-hour cooldown." : "Poe Tay Toe has already moved.",
+        error: data?.reason === "cooldown" ? "You already found Patato. Try again after your two-hour cooldown." : "Patato has already moved.",
         reason: data?.reason ?? "moved", cooldownEndsAt: data?.cooldownEndsAt ?? null,
       });
     }
@@ -61,10 +61,10 @@ poeTayToeRouter.post("/hide", requireUser, async (req: AuthedRequest, res: Respo
       p_user_id: req.user!.id, p_location_key: req.body.locationKey, p_discovery_id: req.body.discoveryId,
     });
     if (error) throw error;
-    if (!data) return res.status(409).json({ error: "Poe Tay Toe has already moved. Your discovery reward is saved." });
+    if (!data) return res.status(409).json({ error: "Patato has already moved. Your discovery reward is saved." });
     return res.json({ hidden: true });
   } catch (error) {
     logger.error("[poe-tay-toe] hide failed", error);
-    return res.status(503).json({ error: "Unable to move Poe Tay Toe. Your discovery reward is saved." });
+    return res.status(503).json({ error: "Unable to move Patato. Your discovery reward is saved." });
   }
 });

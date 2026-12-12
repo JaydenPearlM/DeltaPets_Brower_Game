@@ -4,6 +4,7 @@
 // Until then, do not remove it.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import "./AlphaAccessGate.css";
+import PublicFooter from "../PublicFooter";
 
 const ALPHA_ACCESS_STORAGE_KEY = "deltapets_alpha_access";
 
@@ -54,40 +55,43 @@ export function AlphaAccessGate({ children }: AlphaAccessGateProps) {
   }
 
   return (
-    <main className="alphaAccessGate">
-      <section className="alphaAccessCard" aria-labelledby="alpha-access-title">
-        <p className="alphaAccessEyebrow">Closed Alpha Access</p>
-        <h1 id="alpha-access-title">DeltaPets is locked for testing</h1>
-        <p className="alphaAccessCopy">
-          Enter the Closed Alpha password before signing in or creating a tester
-          account.
-        </p>
+    <>
+      <main className="alphaAccessGate">
+        <section className="alphaAccessCard" aria-labelledby="alpha-access-title">
+          <p className="alphaAccessEyebrow">Closed Alpha Access</p>
+          <h1 id="alpha-access-title">DeltaPets is locked for testing</h1>
+          <p className="alphaAccessCopy">
+            Enter the Closed Alpha password before signing in or creating a tester
+            account.
+          </p>
 
-        <form className="alphaAccessForm" onSubmit={handleSubmit}>
-          <label className="alphaAccessLabel" htmlFor="alpha-access-password">
-            Alpha Password
-          </label>
-          <input
-            id="alpha-access-password"
-            className="alphaAccessInput"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete="off"
-            autoFocus
-          />
+          <form className="alphaAccessForm" onSubmit={handleSubmit}>
+            <label className="alphaAccessLabel" htmlFor="alpha-access-password">
+              Alpha Password
+            </label>
+            <input
+              id="alpha-access-password"
+              className="alphaAccessInput"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="off"
+              autoFocus
+            />
 
-          {error ? <p className="alphaAccessError">{error}</p> : null}
+            {error ? <p className="alphaAccessError">{error}</p> : null}
 
-          <button
-            type="submit"
-            className="alphaAccessButton"
-            disabled={isSubmitting || password.trim().length === 0}
-          >
-            {isSubmitting ? "Checking..." : "Enter Closed Alpha"}
-          </button>
-        </form>
-      </section>
-    </main>
+            <button
+              type="submit"
+              className="alphaAccessButton"
+              disabled={isSubmitting || password.trim().length === 0}
+            >
+              {isSubmitting ? "Checking..." : "Enter Closed Alpha"}
+            </button>
+          </form>
+        </section>
+      </main>
+      <PublicFooter />
+    </>
   );
 }

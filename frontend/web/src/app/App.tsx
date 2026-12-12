@@ -14,6 +14,7 @@ import { fetchWildwoodStatus } from "../lib/kithna/wildwoodApi";
 import { useVeluneEncounter } from "../lib/kithna/useVeluneEncounter";
 import { VeluneSightingPopup } from "../components/VeluneSightingPopup/VeluneSightingPopup";
 import "./App.css";
+import PublicFooter from "../components/PublicFooter";
 
 const Inventory = lazy(() => import("../components/inventory/inventory"));
 const QuestJournal = lazy(() => import("../components/Quests/QuestJournal"));
@@ -627,24 +628,7 @@ export default function App() {
       </main>
 
       {!hideHeader && (
-        <footer className="appCopyright">
-          <div className="appCopyrightInner">
-            <div className="appCopyrightTitle">△ DELTAPETS</div>
-
-            <div className="appCopyrightLegal">
-              <span>© 2026 DeltaPets. All rights reserved.</span>
-              <span>Independent game project.</span>
-            </div>
-
-            <div className="appCopyrightLinks">
-              <span>Privacy & Account Support</span>
-
-              <a href="mailto:deltapets.support@gmail.com">
-                deltapets.support@gmail.com
-              </a>
-            </div>
-          </div>
-        </footer>
+        <PublicFooter />
       )}
       <LoginMenus forcedView={forcedAuthView} showLaunchers={false} />
 

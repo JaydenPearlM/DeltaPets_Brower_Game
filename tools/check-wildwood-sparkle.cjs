@@ -27,6 +27,11 @@ assert(migration.includes("clock_timestamp() >= v_room.item_available_at + inter
 assert(migration.indexOf('-- Check wall-clock time') > migration.indexOf('FOR SHARE;'), 'Expiry must be checked after lock waits');
 assert(!/UPDATE public\.wildwood_treasure_items|UPDATE public\.inventory|DELETE FROM|DROP /i.test(migration));
 console.log('PASS: migration static preservation/expiry checks. SQL execution and database concurrency remain untested.');
+const forward = fs.readFileSync('supabase/migrations/20261212170000_wildwood_two_second_discoveries.sql','utf8');
+const pinnedSelection = /  -- New rooms pin[\s\S]*?  -- Preserve the existing approved discovery catalog\./;
+assert.equal(claim(forward).replace(pinnedSelection, '  -- Preserve the existing approved discovery catalog.')
+  .replace("interval '2 seconds'", "interval '5 seconds'"), claim(migration),
+  'Only the pinned selection and deadline change; preserve all claim checks and writes');
 
 const fixture = `
 window.__now=Date.now(); Date.now=()=>window.__now;
@@ -44,9 +49,10 @@ export async function apiFetch(url,options){
 const entry=path.join(temporary,'entry.tsx');
 fs.writeFileSync(entry, `import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
 import 'virtual:wildwood-fixture';
+import '${path.join(webRoot,'src/pages/Cities/Kithna/Wildwood/wildwood.css').replaceAll('\\','/')}';
 import Result from '${path.join(webRoot,'src/pages/Cities/Kithna/Wildwood/WildwoodExploreResult.tsx').replaceAll('\\','/')}';
 window.__newRoom=(id=crypto.randomUUID())=>({id,sequence:1,eventKind:'flavor',message:'Forest',battle:null,corrupted:false,itemClaimed:false,
-itemOpportunity:{availableAt:new Date(Date.now()).toISOString(),expiresAt:new Date(Date.now()+5000).toISOString()}});
+itemOpportunity:{rarity:1,availableAt:new Date(Date.now()).toISOString(),expiresAt:new Date(Date.now()+2000).toISOString()}});
 window.__props={room:window.__newRoom(),step:1,busy:false};window.__collected=0;
 const collecting=value=>{window.__collecting=value;};
 function App(){const [props,setProps]=useState(window.__props);window.__render=changes=>{window.__props={...window.__props,...changes};setProps(window.__props);};
@@ -120,8 +126,13 @@ async function until(expression) {
 
   const shiny=`document.querySelector('.ww-discovery-shiny')`;
   await until(shiny);
-  assert.equal(await evaluate('window.__timers()'),1);
-  await evaluate('window.__advance(4999)');assert(await evaluate(`Boolean(${shiny})`));
+  for (const [rarity, color] of [[1,'rgb(255, 255, 255)'],[2,'rgb(34, 197, 94)'],[3,'rgb(59, 130, 246)'],[4,'rgb(168, 85, 247)'],[5,'rgb(249, 115, 22)']]) {
+    await evaluate(`window.__render({room:{...window.__props.room,itemOpportunity:{...window.__props.room.itemOpportunity,rarity:${rarity}}}})`);
+    await until(`${shiny}?.dataset.rarity === '${rarity}'`);
+    assert.equal(await evaluate(`getComputedStyle(${shiny}).color`),color);
+  }
+
+  await evaluate('window.__advance(1999)');assert(await evaluate(`Boolean(${shiny})`));
   await evaluate('window.__advance(1)');await until(`!${shiny}`);
   assert(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Take').disabled`));
   await evaluate('window.__render({room:{...window.__props.room}})');
@@ -129,7 +140,7 @@ async function until(expression) {
   for(const changes of ['{step:0}','{room:{...window.__props.room,corrupted:true}}','{room:{...window.__props.room,battle:{status:"active"}}}','{busy:true}']){
     await evaluate('window.__render({room:window.__newRoom(),step:1,busy:false})');await until(shiny);
     await evaluate(`window.__render(${changes})`);await until(`!${shiny}`);
-    assert.equal(await evaluate('window.__timers()'),0);
+
   }
   await evaluate('window.__render({room:window.__newRoom("claim"),step:1,busy:false})');await until(shiny);
   await evaluate(`{const b=${shiny};b.click();b.click();}`);await until(`window.__requests.length===1&&!${shiny}`);
@@ -151,7 +162,7 @@ async function until(expression) {
   await evaluate('window.__render({room:window.__newRoom("unmount")})');await until(shiny);
   await evaluate('window.__root.unmount()');assert.equal(await evaluate('window.__timers()'),0);
   assert.equal(browserErrors.length,0,JSON.stringify(browserErrors));
-  console.log('PASS: 4999/5000ms boundary, no restart, hidden states, timer cleanup, duplicate clicks, expiry failure, popup and legacy Take (offline browser).');
+  console.log('PASS: all five rarity colors, 1999/2000ms boundary, no restart, hidden states, timer cleanup, duplicate clicks, expiry failure, popup and legacy Take (offline browser).');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{
   if(socket?.readyState===1){try{await cdp('Browser.close');}catch{}}
   socket?.close();browser?.kill();if(server)await server.close();

@@ -10,12 +10,17 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #fff3a8;
+  color: var(--discovery-color, #fff);
   font-size: 38px;
   cursor: pointer;
-  text-shadow: 0 0 8px #fff, 0 0 18px #ffd45c;
+  text-shadow: 0 0 8px #fff, 0 0 18px currentColor;
   animation: ww-discovery-glow 1.6s ease-in-out infinite alternate;
 }
+.ww-discovery-shiny[data-rarity="1"] { --discovery-color: #ffffff; }
+.ww-discovery-shiny[data-rarity="2"] { --discovery-color: #22c55e; }
+.ww-discovery-shiny[data-rarity="3"] { --discovery-color: #3b82f6; }
+.ww-discovery-shiny[data-rarity="4"] { --discovery-color: #a855f7; }
+.ww-discovery-shiny[data-rarity="5"] { --discovery-color: #f97316; }
 .ww-discovery-shiny:focus-visible { outline: 2px solid #fff; }
 .ww-discovery-shiny:disabled { cursor: wait; }
 @keyframes ww-discovery-glow {
