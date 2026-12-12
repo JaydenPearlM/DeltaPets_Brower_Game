@@ -1,6 +1,9 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { getDeltaTime } from "../../../lib/deltaTime";
 import { rollIV } from "../../../lib/stats/individualValues";
+import { maximumMp } from "../../../shared/battle/mana";
+import { WILDWOOD_DISCOVERY_WINDOW_MS } from "../../../shared/battle/wildwoodTypes";
+import { getWildwoodDiscoveryCatalog, selectWildwoodDiscovery } from "./wildwoodDiscoveries";
 import { getKithnaEggsForTime } from "../../../shared/pets/species/kithna-species";
 import { z } from "zod";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
@@ -69,6 +72,9 @@ type RoomPayload = {
   xpRewardVersion?: 1 | 2;
   xpReward?: WildwoodXpReward;
   xpRewards?: WildwoodXpReward[];
+  discovery?: { slug: string; rarity: number };
+  deltaRewardVersion?: 1;
+  deltaRewards?: { enemyId: string; element: string; slug: string; amount: number }[];
 
   questProgressTarget: number | null;
 
@@ -105,7 +111,10 @@ function view(room: Room | null): WildwoodRoomView | null {
     sequence: room.sequence_number,
     message: data.message,
     eventKind: room.event_kind,
-    battle: data.battle,
+    battle: data.battle ? { ...data.battle,
+      participants: data.battle.participants.map(pet => ({ ...pet, spd: Math.max(1, pet.spd) })),
+      ...(data.battle.reserves ? { reserves: data.battle.reserves.map(pet => ({ ...pet, spd: Math.max(1, pet.spd) })) } : {}),
+    } : null,
     turnOrder: data.battle ? previewBattleOrder(data.battle) : [],
     corrupted: data.battle !== null,
     images: data.images,
@@ -113,8 +122,10 @@ function view(room: Room | null): WildwoodRoomView | null {
     itemClaimed: room.item_claimed_at !== null,
     itemOpportunity: room.item_available_at ? {
       availableAt: room.item_available_at,
-      expiresAt: new Date(Date.parse(room.item_available_at) + 5_000).toISOString(),
+      expiresAt: new Date(Date.parse(room.item_available_at) + WILDWOOD_DISCOVERY_WINDOW_MS).toISOString(),
+      rarity: data.discovery?.rarity,
     } : null,
+    deltaRewards: data.deltaRewards,
     xpReward: data.xpReward ?? null,
     ...(data.xpRewards ? { xpRewards: data.xpRewards } : {}),
   };
@@ -231,11 +242,20 @@ async function settleXp(userId: string, room: Room | null) {
   const data = payload(room);
   // No retroactive rewards for encounters created before progression shipped.
   if ((data.xpRewardVersion !== 1 && data.xpRewardVersion !== 2) || data.battle?.status !== "victory") return;
-  const result = await supabaseAdmin.rpc("settle_wildwood_victory_xp", {
+  const result = await supabaseAdmin.rpc(data.deltaRewardVersion === 1 ? "settle_wildwood_victory_rewards" : "settle_wildwood_victory_xp", {
     p_user_id: userId,
     p_room_id: room.id,
   });
   if (result.error) throw result.error;
+  let xpData = result.data;
+  if (data.deltaRewardVersion === 1) {
+    const rewards = z.object({ xp: z.unknown(), deltas: z.array(z.object({
+      enemyId: z.string(), element: z.string(), slug: z.string(), amount: z.literal(1),
+    })).max(1) }).safeParse(result.data);
+    if (!rewards.success) throw new WildwoodError("Battle rewards could not be confirmed. Reload to recover them.");
+    xpData = rewards.data.xp;
+    data.deltaRewards = rewards.data.deltas;
+  }
   const rewardSchema = z.object({
     petId: z.uuid(), amount: z.literal(25),
     previousXp: z.number().int().nonnegative(), xp: z.number().int().nonnegative(),
@@ -243,7 +263,7 @@ async function settleXp(userId: string, room: Room | null) {
     pointsEarned: z.number().int().min(0).max(29),
   });
   if (data.xpRewardVersion === 2) {
-    const rewards = rewardSchema.array().min(1).max(4).safeParse(result.data);
+    const rewards = rewardSchema.array().min(1).max(4).safeParse(xpData);
     const ids = data.battle.participants.filter(p => p.side === "player").map(p => p.sourcePetId ?? p.id);
     if (!rewards.success || rewards.data.length !== ids.length ||
         new Set(rewards.data.map(r => r.petId)).size !== ids.length ||
@@ -252,7 +272,7 @@ async function settleXp(userId: string, room: Room | null) {
     data.xpRewards = rewards.data;
     return;
   }
-  const reward = rewardSchema.safeParse(result.data);
+  const reward = rewardSchema.safeParse(xpData);
   if (!reward.success) throw new WildwoodError("XP could not be confirmed. Reload to recover your reward.");
   data.xpReward = reward.data;
 }
@@ -327,7 +347,7 @@ const petSchema = z.object({
   atk: z.number().int().nonnegative(),
   def: z.number().int().nonnegative(),
   magi: z.number().int().nonnegative(),
-  spd: z.number().int().positive(),
+  spd: z.number().int().nonnegative().transform(value => Math.max(1, value)),
   portrait_url: z.string().nullable().optional(),
   image_url: z.string().nullable().optional(),
   sprite_url: z.string().nullable().optional(),
@@ -414,6 +434,7 @@ async function loadTeam(userId: string): Promise<WildwoodTeamMember[]> {
         id: pet.id,
         sourcePetId: pet.id,
         speciesId: pet.species,
+        stage: pet.stage,
         name:
           pet.name ||
           ("displayName" in species
@@ -423,14 +444,14 @@ async function loadTeam(userId: string): Promise<WildwoodTeamMember[]> {
         row: index === 0 ? "front" : index === 3 ? "back" : "middle",
         element: element.data,
         level: pet.level,
-        hpMax: pet.hp_max,
-        hpCur: Math.min(pet.hp_cur, pet.hp_max),
+        hpMax: points.hp_display,
+        hpCur: Math.min(pet.hp_cur, points.hp_display),
         mpMax: points.mpMax,
         mpCur: points.mpMax,
-        atk: pet.atk,
-        def: pet.def,
-        magi: pet.magi,
-        spd: pet.spd,
+        atk: points.total.atk,
+        def: points.total.def,
+        magi: points.total.magi,
+        spd: points.total.spd,
         imageUrl: pet.portrait_url || pet.image_url || pet.sprite_url || null,
         // Same HP stat shown by /pet's Stats Chamber; not battle health.
         displayHp: points?.total.hp ?? null,
@@ -456,6 +477,7 @@ function corruptedEnemy(): BattleParticipantInput {
 
   const base = species.eggBaseStats;
   const iv = rollIV();
+  const mp = maximumMp(base.mana + iv.mana)!;
 
   // First slice: a normal level-one Kith roll, with corruption as encounter metadata.
   return {
@@ -466,12 +488,14 @@ function corruptedEnemy(): BattleParticipantInput {
     row: "front",
     element: species.line,
     level: 1,
+    mpMax: mp,
+    mpCur: mp,
     hpMax: (base.hp + iv.hp) * 2,
     hpCur: (base.hp + iv.hp) * 2,
     atk: base.atk + iv.atk,
     def: base.def + iv.def,
     magi: base.magi + iv.magi,
-    spd: base.spd + iv.spd,
+    spd: Math.max(1, base.spd + iv.spd),
   };
 }
 
@@ -576,6 +600,9 @@ export async function exploreWildwood(
       : null;
 
   const images = Object.fromEntries(team.map((pet) => [pet.id, pet.imageUrl]));
+  // Roll once with the existing uniform catalog selector, before showing rarity.
+  const discovery = event === "flavor"
+    ? selectWildwoodDiscovery(getWildwoodDiscoveryCatalog()) : null;
 
   const data: RoomPayload = {
     version: 1,
@@ -584,8 +611,9 @@ export async function exploreWildwood(
     requestId: request.requestId,
     battle,
     recordBattleStats: battle !== null,
-    ...(battle ? { xpRewardVersion: partyCombat ? 2 as const : 1 as const } : {}),
+    ...(battle ? { xpRewardVersion: partyCombat ? 2 as const : 1 as const, deltaRewardVersion: 1 as const } : {}),
     images,
+    ...(discovery ? { discovery: { slug: discovery.slug, rarity: discovery.rarity } } : {}),
 
     message: battle
       ? "A corrupted Kith emerges from the brush!"

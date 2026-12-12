@@ -252,7 +252,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
     evolution: {
       egg: PRISMATIC_EGG_NAME,
       hatchling: "Solen",
-      lowform: "Solkit",
+      lowform: "Solite",
       highform: "Solaryn",
       legion: "Angelyx",
       mythical_legendary: null,

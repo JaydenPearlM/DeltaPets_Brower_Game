@@ -106,6 +106,39 @@ let started = false;
   assert.notEqual(sql(`SELECT event_payload#>>'{eggTreasure,status}' FROM wildwood_rooms WHERE id='${id(24)}'`),'pending');
   assert.throws(()=>sql(`SET ROLE authenticated; ${hold(24)}`));
   console.log('PASS egg PostgreSQL: temporary-only acceptance, XP replay, ownership, concurrent transfer, existing storage capacity/rollback, departure race, and permanent egg preservation.');
+
+  // Timed discoveries: apply both real forward migrations to this isolated cluster.
+  sql('ALTER TABLE wildwood_rooms ADD COLUMN sequence_number integer DEFAULT 1');
+  sql(fs.readFileSync('supabase/migrations/20261115145808_wildwood_sparkle_opportunity.sql','utf8'));
+  sql(fs.readFileSync('supabase/migrations/20261212170000_wildwood_two_second_discoveries.sql','utf8'));
+  sql(`UPDATE wildwood_expeditions SET status='active' WHERE id='${user}'`);
+  const timedRoom = n => sql(`INSERT INTO wildwood_rooms(id,expedition_id,status,event_kind,event_payload)
+    VALUES ('${id(n)}','${user}','resolved','flavor','{"battle":null,"discovery":{"slug":"emberheart-charm","rarity":2}}')`);
+  timedRoom(30);
+  const pinned = JSON.parse(sql(claim(30)));
+  assert.equal(pinned.item.slug,'emberheart-charm','Persisted roll overrides a later selection');
+  assert.equal(JSON.parse(sql(claim(30))).success,false);
+  timedRoom(31);
+  const parallel = await Promise.all(Array.from({length:8},()=>run(exe('psql'),[...args,'-c',claim(31)])));
+  assert.equal(parallel.filter(r=>JSON.parse(r.stdout).success).length,1);
+  timedRoom(32);
+  const originalStamp = sql(`SELECT item_available_at FROM wildwood_rooms WHERE id='${id(32)}'`);
+  sql(`UPDATE wildwood_rooms SET item_available_at=clock_timestamp()+interval '1 hour' WHERE id='${id(32)}'`);
+  assert.equal(sql(`SELECT item_available_at FROM wildwood_rooms WHERE id='${id(32)}'`),originalStamp);
+  sql('SELECT pg_sleep(2.05)');
+  assert.equal(JSON.parse(sql(claim(32))).status_code,409,'Expired reward must not be awarded');
+  assert.equal(sql(`SELECT count(*) FROM wildwood_treasure_items WHERE room_id='${id(32)}'`),'0');
+  timedRoom(33);
+  const lock = run(exe('psql'),[...args,'-c',`BEGIN; SELECT 1 FROM profiles WHERE user_id='${user}' FOR UPDATE; SELECT pg_sleep(2.2); COMMIT;`]);
+  // Wait for the lock holder's sleep, rather than assume scheduler ordering.
+  for (let attempt=0;attempt<100;attempt++) {
+    if(Number(sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event='PgSleep'"))>0) break;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.equal(JSON.parse(sql(claim(33))).status_code,409,'Lock wait cannot extend collection');
+  await lock;
+  assert.throws(()=>sql(`SET ROLE authenticated; ${claim(33)}`));
+  console.log('PASS timed discoveries: pinned reward, duplicate/concurrent claims, immutable start, two-second expiry after lock wait, no expired reward, service-only access.');
 })().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => {
   if (started) execFileSync(exe('pg_ctl'), ['-D', dir, '-m', 'fast', '-w', 'stop'], { stdio: 'pipe' });
   console.log('Disposable test cluster: ' + dir);

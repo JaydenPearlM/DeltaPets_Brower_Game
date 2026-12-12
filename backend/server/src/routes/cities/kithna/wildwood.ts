@@ -167,7 +167,7 @@ wildwoodRouter.post(
       }
       if (
         data.held !== true ||
-        data.item?.slug !== selected.slug ||
+        !catalog.some(item => item.slug === data.item?.slug && item.rarity === data.item?.rarity) ||
         !Number.isInteger(data.qty) ||
         data.qty !== 1
       ) {

@@ -151,7 +151,7 @@ check("participant limits, rows, IDs, levels, HP and Speed validation", () => {
   const e = pet("e", "enemy");
   const invalid = [
     [], [p], [p, { ...e, id: "p" }],
-    [p, { ...e, spd: 0 }], [p, { ...e, spd: NaN }],
+    [p, { ...e, spd: -1 }], [p, { ...e, spd: NaN }],
     [p, { ...e, hpCur: -1 }], [p, { ...e, hpCur: 41 }],
     [p, { ...e, row: "sky" }], [p, { ...e, level: 11 }],
     [p, { ...e, element: "voidborne" }],

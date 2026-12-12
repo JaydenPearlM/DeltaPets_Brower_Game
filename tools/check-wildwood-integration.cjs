@@ -13,7 +13,7 @@ const tables = {
   pets: [{ id: petId, user_id: user, name: "Kindlekin", species: "fire_starter", line: "fire", level: 1, stage: "hatchling", ran_away: false, hp_max: 100, hp_cur: 100, atk: 30, def: 10, magi: 10, spd: 20 }],
   profiles: [{ user_id: user, active_title: null }],
   trainer_progression: [{ user_id: user, trainer_level: 5 }],
-  pet_stats: [{ pet_id: petId, base_hp: 3, base_mana: 2 }],
+  pet_stats: [{ pet_id: petId, base_hp: 48, base_atk: 30, base_def: 10, base_spd: 20, base_magi: 10, base_mana: 2 }],
   passive_traits: [{ key: "test-mana", is_active: true, effects: { mana: 2 } }],
   pet_stat_allocations: [
     { pet_id: petId, level: 0, hp: 100 },
@@ -83,12 +83,13 @@ Module._load = function(request, parent, isMain) {
     // PostgreSQL concurrency/rollback are covered by check-wildwood-progression.cjs.
     // This double checks service routing, recovery and the response contract.
     async rpc(name, { p_user_id, p_room_id }) {
-      assert.equal(name, 'settle_wildwood_victory_xp');
+      assert(['settle_wildwood_victory_xp','settle_wildwood_victory_rewards'].includes(name));
+      const response = xp => ({ data: name === 'settle_wildwood_victory_rewards' ? {xp:structuredClone(xp),deltas:[]} : structuredClone(xp), error:null });
       const room = tables.wildwood_rooms.find(row => row.id === p_room_id);
       const data = room.event_payload;
       assert.equal(data.battle.status, 'victory');
       if (data.xpRewardVersion === 2) {
-        if (data.xpRewards) return { data: structuredClone(data.xpRewards), error: null };
+        if (data.xpRewards) return response(data.xpRewards);
         data.xpRewards = data.battle.participants.filter(p => p.side === 'player').map(participant => {
           const pet = tables.pets.find(p => p.id === participant.sourcePetId && p.user_id === p_user_id);
           assert.ok(pet);
@@ -97,11 +98,11 @@ Module._load = function(request, parent, isMain) {
           pet.xp = previousXp + 25;
           return { petId: pet.id, amount: 25, previousXp, xp: pet.xp, previousLevel: pet.level, level: pet.level, pointsEarned: 0 };
         });
-        return { data: structuredClone(data.xpRewards), error: null };
+        return response(data.xpRewards);
       }
       assert.equal(data.xpRewardVersion, 1);
       if (failXpWrite) { failXpWrite = false; return { data: null, error: Error('Injected XP failure') }; }
-      if (data.xpReward) return { data: structuredClone(data.xpReward), error: null };
+      if (data.xpReward) return response(data.xpReward);
       const participant = data.battle.participants.find(p => p.side === 'player');
       const pet = tables.pets.find(p => p.id === participant.sourcePetId && p.user_id === p_user_id);
       const previousXp = pet.xp ?? 0, previousLevel = pet.level;
@@ -111,7 +112,7 @@ Module._load = function(request, parent, isMain) {
       pet.unspent_points = (pet.unspent_points ?? 0) + pointsEarned;
       data.xpReward = { petId: pet.id, amount: 25, previousXp, xp: pet.xp, previousLevel, level: pet.level, pointsEarned };
       if (loseXpResponse) { loseXpResponse = false; return { data: null, error: Error('Lost XP response') }; }
-      return { data: structuredClone(data.xpReward), error: null };
+      return response(data.xpReward);
     },
   } };
   if (request.endsWith("middleware/auth")) return { requireUser: (_req, _res, next) => next() };
@@ -146,7 +147,7 @@ async function main() {
   assert.equal(initial.team[0].mpCur, 15);
   delete tables.pets[0].passive_trait_key;
   assert.equal(initial.team.length, 1);
-  assert.equal(initial.team[0].displayHp, 5, "HP display includes level-one allocations, excluding level zero");
+  assert.equal(initial.team[0].displayHp, 50, "HP display includes level-one allocations, excluding level zero");
   const requestFor = previousRoomId => ({ requestId: crypto.randomUUID(), previousRoomId, formation: [{ petId, row: "back" }] });
   await assert.rejects(service.exploreWildwood("locked-user", requestFor(null)), /Accept Somethings Afoot/);
   assert.equal(tables.wildwood_expeditions.length, 0);
@@ -166,6 +167,10 @@ async function main() {
     await assert.rejects(service.actInWildwood("another-user", room.battle.id, {}), /Battle not found/);
     await assert.rejects(service.exploreWildwood(user, { ...request, requestId: crypto.randomUUID(), previousRoomId: room.id }), /Finish your current battle/);
     const enemy = room.battle.participants.find(p => p.side === "enemy");
+    assert(Number.isInteger(enemy.mpMax) && enemy.mpMax >= 0);
+    assert.equal(enemy.mpCur, enemy.mpMax);
+    assert.equal(enemy.mpMax % 3, 0, "Enemy Mana uses the shared MP multiplier");
+    assert.equal(room.battle.participants[0].level, tables.pets[0].level);
     if (win === 1) {
       const mend = { actorId: petId, turnNumber: room.battle.turnNumber, action: "skill", skillId: "mend", targetId: petId };
       const beforeInvalid = structuredClone(tables.wildwood_rooms);
@@ -243,12 +248,16 @@ async function main() {
   const flavorRequest = requestFor(previousRoomId);
   const flavor = await service.exploreWildwood(user, flavorRequest);
   assert.equal(flavor.room.battle, null);
+  const storedDiscovery = tables.wildwood_rooms.find(r => r.id === flavor.room.id).event_payload.discovery;
+  const catalog = require('../backend/server/dist/routes/cities/kithna/wildwoodDiscoveries').getWildwoodDiscoveryCatalog();
+  assert(catalog.some(item => item.slug === storedDiscovery.slug && item.rarity === storedDiscovery.rarity));
   assert.equal((await service.exploreWildwood(user, flavorRequest)).room.id, flavor.room.id);
   await assert.rejects(service.exploreWildwood(user, requestFor(previousRoomId)), /another tab/);
 
   // A separate accepted quest makes false victory credit observable on defeat.
   tables.player_quests.push({ user_id: user, quest_key: "assanti_food_trouble", status: "active", progress: 0, target: 3 });
   Object.assign(tables.pets[0], { hp_cur: 1, def: 0 });
+  tables.pet_stats[0].base_def = 0;
   const weakPetBefore = structuredClone(tables.pets);
   encounterRoll = 0;
   const fight = await service.exploreWildwood(user, requestFor(flavor.room.id));
@@ -300,7 +309,7 @@ async function main() {
       const id = `22222222-2222-4222-8222-${String(i + 1).padStart(12, '0')}`;
       tables.party_slots.push({ user_id: user, pet_id: id, slot_index: i + 1 });
       tables.pets.push({ ...template, id });
-      tables.pet_stats.push({ pet_id: id, base_hp: 3, base_mana: 2 });
+      tables.pet_stats.push({ pet_id: id, base_hp: 48, base_atk: 30, base_def: 10, base_spd: 20, base_magi: 10, base_mana: 2 });
     }
     encounterRoll = 0;
     const request = { requestId: crypto.randomUUID(), previousRoomId: null,

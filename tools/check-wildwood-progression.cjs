@@ -98,6 +98,33 @@ async function main() {
   ]);
   assert.deepEqual(state(), [43630, 30, 29, 10, 7]);
   assert.throws(() => sql(`SET ROLE authenticated; SELECT increment_active_pet_xp('${user}', 10)`));
+  // Exercise the shipped allocation function after earning points, not the old proposal.
+  sql(`ALTER TABLE pets ADD COLUMN species text DEFAULT 'light_starter', ADD COLUMN stage text DEFAULT 'hatchling',
+    ADD COLUMN hp_max integer DEFAULT 10, ADD COLUMN magi integer DEFAULT 2, ADD COLUMN def integer DEFAULT 2,
+    ADD COLUMN spd integer DEFAULT 2, ADD COLUMN mana integer DEFAULT 0;
+    ALTER TABLE pet_stat_allocations ADD COLUMN pet_id uuid, ADD COLUMN hp integer DEFAULT 0,
+    ADD COLUMN atk integer DEFAULT 0, ADD COLUMN magi integer DEFAULT 0, ADD COLUMN def integer DEFAULT 0,
+    ADD COLUMN spd integer DEFAULT 0, ADD COLUMN mana integer DEFAULT 0;
+    CREATE TABLE pet_stats(pet_id uuid PRIMARY KEY,base_hp integer,base_atk integer,base_magi integer,base_def integer,base_spd integer,base_mana integer);
+    INSERT INTO pet_stats VALUES ('${pet}',5,7,2,2,2,0);
+    CREATE TABLE pet_stat_spend_receipts(pet_id uuid,request_id uuid,allocation jsonb,result jsonb,PRIMARY KEY(pet_id,request_id));
+    GRANT SELECT,INSERT ON pet_stat_allocations,pet_stat_spend_receipts TO service_role;`);
+  const allocationMigration=fs.readFileSync('supabase/migrations/20261116161401_level2_skill_learning_and_allocation.sql','utf8');
+  const allocationFunction=allocationMigration.slice(allocationMigration.indexOf('CREATE OR REPLACE FUNCTION public.allocate_level2_stats'),allocationMigration.indexOf('REVOKE ALL ON FUNCTION public.claim_level2_skill'));
+  sql(allocationFunction);
+  sql(`UPDATE pets SET xp=75,level=1,unspent_points=0 WHERE id='${pet}'`);
+  sql(claim(room()));
+  assert.deepEqual(state().slice(0,3),[100,2,1]);
+  const request='55555555-5555-4555-8555-555555555555';
+  const allocate=`SELECT allocate_level2_stats('${user}','${pet}','${request}','{"hp":1,"atk":0,"magi":0,"def":0,"spd":0,"mana":0}')`;
+  const allocations=await Promise.all(Array.from({length:8},()=>run(exe('psql'),[...args,'-c',allocate])));
+  assert(allocations.every(r=>JSON.parse(r.stdout).hp_max===12));
+  assert.equal(sql(`SELECT hp_max||':'||hp_cur||':'||unspent_points FROM pets WHERE id='${pet}'`),'12:10:0');
+  assert.equal(sql('SELECT count(*) FROM pet_stat_spend_receipts'),'1');
+  assert.equal(sql(`SELECT hp FROM pet_stat_allocations WHERE pet_id='${pet}' AND level=2`),'1');
+  assert.throws(()=>sql(allocate.replace(request,'66666666-6666-4666-8666-666666666666')),/L2_POINTS/);
+  assert.throws(()=>sql(allocate.replace(user,other)),/L2_NOT_FOUND/);
+  console.log('PASS PostgreSQL: shipped Solen level 1 to 2 allocation, one point, HP +2 without healing, concurrent retries, reconnect persistence, overspend and ownership rejection.');
   console.log('PASS PostgreSQL: concurrent existing egg XP and Wildwood XP do not overwrite each other');
   console.log('PASS PostgreSQL: 25 XP, replay/reconnect, 8 concurrent claims, 1→2→3, multiple levels, level-30 cap, defeat/active/legacy rejection, ownership, role restrictions, atomic rollback, unrelated pet/stats preserved');
 }

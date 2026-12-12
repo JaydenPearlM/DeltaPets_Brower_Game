@@ -11,8 +11,8 @@ export const resonanceEvolutionRouter = Router();
 
 // Only enable a species once its real Lowform data AND stage-specific artwork
 // are connected to the gameplay provider. Hatchling aliases and preview art
-// are not supported evolutions. No current species meets that requirement.
-const supportedLowformSpecies: ReadonlySet<string> = new Set<string>();
+// are not supported evolutions. Solite is explicitly approved.
+const supportedLowformSpecies: ReadonlySet<string> = new Set<string>(["light_starter"]);
 
 const evolutionRequestSchema = z.object({
   fromStage: z.literal("hatchling"),
@@ -37,6 +37,7 @@ const evolutionResultSchema = z.discriminatedUnion("success", [
       id: z.string(), name: z.string().nullable(), species: z.string().nullable(),
       line: z.string(), stage: z.literal("lowform"),
       hp_cur: z.number(), hp_max: z.number(), xp: z.number(),
+      mp_cur: z.number(), mp_max: z.number(),
     }),
     previous_hp: z.number(), previous_hp_max: z.number(),
     consumed_deltas: z.number(), delta_slug: z.string(),
@@ -76,6 +77,8 @@ resonanceEvolutionRouter.get(
   requireUser,
   async (req: AuthedRequest, res: Response) => {
     try {
+      const ready = await supabaseAdmin.rpc("kith_progression_readiness");
+      if (ready.error || ready.data !== 2) return res.status(503).json({ error: "Evolution is awaiting the approved progression database update." });
       const userId = req.user!.id;
       const { data: pets, error: petsError } = await supabaseAdmin
         .from("pets")
@@ -89,7 +92,7 @@ resonanceEvolutionRouter.get(
       const candidates = pets.flatMap((pet) => {
         const requirement = getDeltaRequirement(String(pet.line ?? ""));
         const nextName = getEvolutionName(String(pet.species ?? ""), "lowform");
-        return requirement && nextName ? [{ pet, requirement, nextName }] : [];
+        return requirement && nextName && pet.line === "light" ? [{ pet, requirement, nextName }] : [];
       });
       if (!candidates.length) return res.json({ pending: [] });
 
@@ -134,6 +137,8 @@ resonanceEvolutionRouter.post(
   requireUser,
   async (req: AuthedRequest, res: Response) => {
     try {
+      const ready = await supabaseAdmin.rpc("kith_progression_readiness");
+      if (ready.error || ready.data !== 2) return res.status(503).json({ error: "Evolution is awaiting the approved progression database update." });
       const userId = req.user!.id;
       const petId = String(req.params.petId ?? "").trim();
       const parsed = evolutionRequestSchema.safeParse(req.body);
@@ -185,14 +190,14 @@ resonanceEvolutionRouter.post(
 
       const nextName = getEvolutionName(String(pet.species ?? ""), toStage);
 
-      if (!nextName) {
+      if (!nextName || pet.line !== "light") {
         return res.status(409).json({
           error: "This Kith does not yet have a supported evolution for that stage.",
         });
       }
 
       const { data, error: evolveError } = await supabaseAdmin.rpc(
-        "commit_resonance_evolution",
+        "commit_solen_lowform",
         { p_user_id: userId, p_pet_id: petId, p_species: pet.species, p_next_name: nextName },
       );
 

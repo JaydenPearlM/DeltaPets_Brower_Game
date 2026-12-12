@@ -49,11 +49,11 @@ assert.throws(() => contracts.allocationRequestSchema.parse({ requestId: 'bad', 
 const owner = '11111111-1111-4111-8111-111111111111';
 const id = '22222222-2222-4222-8222-222222222222';
 const skillId = '33333333-3333-4333-8333-333333333333';
-const pet = { id, user_id: owner, species: 'light_starter', line: 'light', level: 2, xp: 100,
+const pet = { id, user_id: owner, stage: 'hatchling', ran_away: false, species: 'light_starter', line: 'light', level: 2, xp: 100,
   unspent_points: 2, hp_max: 10, hp_cur: 6, atk: 3, magi: 3, def: 3, spd: 3, mana: 3 };
 let rpcError = null;
 let rpcCalls = [];
-let rpcData = { skill_id: skillId, milestone_key: 'level-2' };
+let rpcData = { skill_id: skillId, milestone_key: 'level-2', equipment_decision: 'auto_equipped', equipment_decision_slot: 1 };
 let petData = pet;
 const fake = {
   from(table) {
@@ -88,17 +88,21 @@ async function main() {
   assert.deepEqual(await service.chooseLevel2(owner, id, clodionChoice), clodionFirst);
   assert.equal(rpcCalls[0].args.p_skill_slug, clodionChoice.skillSlug);
   const beforeInvalidChoice = rpcCalls.length;
-  await assert.rejects(service.chooseLevel2(owner, id, { skillSlug: 'solen-radiant-bolt' }), e => e.code === 'L2_INELIGIBLE');
+  await assert.rejects(service.chooseLevel2(owner, id, { skillSlug: 'solen-radiant-bolt' }), e => e.code === 'SKILL_INELIGIBLE');
   petData = { ...petData, level: 1 };
-  await assert.rejects(service.chooseLevel2(owner, id, clodionChoice), e => e.code === 'L2_INELIGIBLE');
+  await assert.rejects(service.chooseLevel2(owner, id, clodionChoice), e => e.code === 'SKILL_INELIGIBLE');
   assert.equal(rpcCalls.length, beforeInvalidChoice);
   petData = pet;
   rpcCalls = [];
   const first = await service.chooseLevel2(owner, id, { skillSlug: 'solen-angelic-ward' });
   const retry = await service.chooseLevel2(owner, id, { skillSlug: 'solen-angelic-ward' });
   assert.deepEqual(first, retry);
-  assert.deepEqual(rpcCalls[0], { name: 'claim_level2_skill', args: { p_user_id: owner, p_pet_id: id, p_skill_slug: 'solen-angelic-ward' } });
-  rpcError = { code: 'P0001', message: 'L2_CONFLICT' };
+  assert.equal(rpcCalls[0].name, 'claim_species_skill');
+  assert.equal(rpcCalls[0].args.p_user_id, owner);
+  assert.equal(rpcCalls[0].args.p_pet_id, id);
+  assert.equal(rpcCalls[0].args.p_skill_slug, 'solen-angelic-ward');
+  assert.equal(rpcCalls[0].args.p_species, 'light_starter');
+  rpcError = { code: 'P0001', message: 'SKILL_CONFLICT' };
   await assert.rejects(service.chooseLevel2(owner, id, { skillSlug: 'solen-radiant-bolt' }), error => error.statusCode === 409);
   rpcError = { code: 'PGRST202', message: 'missing function' };
   await assert.rejects(service.chooseLevel2(owner, id, { skillSlug: 'solen-angelic-ward' }), error => error.statusCode === 503);
@@ -108,7 +112,7 @@ async function main() {
   rpcError = null;
   rpcData = { skill_id: 'invalid', milestone_key: 'level-2' };
   await assert.rejects(service.chooseLevel2(owner, id, { skillSlug: 'solen-angelic-ward' }),
-    error => error.statusCode === 502 && error.code === 'L2_INVALID_RESPONSE');
+    error => error.statusCode === 502 && error.code === 'SKILL_INVALID_RESPONSE');
   petData = { ...pet, user_id: skillId };
   await assert.rejects(service.chooseLevel2(owner, id, { skillSlug: 'solen-angelic-ward' }), error => error.statusCode === 502);
   petData = { ...pet, hp_max: 'invalid' };
@@ -123,8 +127,10 @@ async function main() {
   assert.deepEqual(await service.allocateLevel2(owner, id, accumulated), saved);
   petData = { ...petData, species: 'kithna_shade' };
   const callsBeforeNonStarter = rpcCalls.length;
+  assert.deepEqual(await service.allocateLevel2(owner, id, accumulated), saved);
+  assert.equal(rpcCalls.length, callsBeforeNonStarter + 1);
+  petData = { ...petData, line: 'null_element' };
   await assert.rejects(service.allocateLevel2(owner, id, accumulated), error => error.code === 'L2_INELIGIBLE');
-  assert.equal(rpcCalls.length, callsBeforeNonStarter);
   petData = pet;
   const request = { requestId: skillId, allocation: { ...allocation, hp: 1 } };
   const receipt = { request_id: skillId, pet_id: id, spent: 1, unspent_points: 1,

@@ -34,7 +34,7 @@ export function ResonanceEvolutionOverlay({ request, phase, displayedHp, reduced
   const evolved = phase === "reveal" || phase === "celebration" || phase === "complete";
   const transforming = phase === "transformation";
   const hpMax = Math.max(1, request.maxHp ?? request.currentHp ?? 1);
-  const hp = transforming || phase === "reveal"
+  const hp = transforming
     ? 0 : Math.max(0, Math.min(hpMax, displayedHp));
   const style: CinematicStyle = {
     "--resonance-color": config.color,
