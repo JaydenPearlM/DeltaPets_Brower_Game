@@ -64,6 +64,7 @@ const STARTER_PORTRAITS: Readonly<Record<string, string>> = {
   light_starter: solenPortrait,
   solen: solenPortrait,
   solkit: solkitPortrait,
+  solite: solkitPortrait,
   solaryn: solenPortrait,
   angelyx: solenPortrait,
 
@@ -82,6 +83,7 @@ const STARTER_PORTRAITS: Readonly<Record<string, string>> = {
 export function getStarterPortrait(species?: string | null, stage?: string | null) {
   if (stage?.trim().toLowerCase() === "lowform") {
     const path = species?.trim().toLowerCase();
+    if (path === "light_starter" || path === "solen") return solkitPortrait;
     if (path === "shadow_night_bad") return noctimpPortrait;
     if (path === "shadow_day_good") return flareclawPortrait;
   }

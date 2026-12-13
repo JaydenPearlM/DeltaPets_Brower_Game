@@ -6,7 +6,7 @@ import type {
   BattleAction, BattleEvent, BattleParticipant, BattleParticipantInput, BattleState,
 } from "./battleTypes";
 
-// Existing threshold and log limit. SPD is used directly, without a stat floor.
+// Existing threshold and log limit. Calculated SPD has the approved minimum of one.
 const TURN_THRESHOLD = 100;
 const MAX_LOG_EVENTS = 50;
 const MAX_AUTOMATIC_TURNS = 200;
@@ -16,6 +16,7 @@ const participantSchema = (maxLevel: number) => z.object({
   id: idSchema,
   sourcePetId: idSchema.optional(),
   speciesId: idSchema,
+  stage: z.string().optional(),
   name: idSchema,
   side: z.enum(["player", "enemy"]),
   row: z.enum(["front", "middle", "back"]),
@@ -30,7 +31,7 @@ const participantSchema = (maxLevel: number) => z.object({
   atk: statSchema,
   def: statSchema,
   magi: statSchema,
-  spd: statSchema.positive(),
+  spd: statSchema.transform(value => Math.max(1, value)),
 }).strict().refine((pet) => pet.hpCur <= pet.hpMax, "HP exceeds maximum")
   .refine((pet) => pet.mpMax === undefined && pet.mpCur === undefined
     || pet.mpMax !== undefined && pet.mpCur !== undefined && pet.mpCur <= pet.mpMax,
@@ -75,9 +76,11 @@ function checkEnd(state: BattleState): boolean {
 
 function chooseNext(state: BattleState): BattleParticipant {
   const living = state.participants.filter((pet) => !pet.defeated && !pet.withdrawn);
+  // Normalize legacy snapshot Speed on the cloned battle, never on owned Kith rows.
+  for (const pet of living) pet.spd = Math.max(1, pet.spd);
   // Jump directly to the next ready tick rather than looping once per tick.
   const ticks = Math.max(0, Math.min(...living.map((pet) =>
-    Math.ceil((TURN_THRESHOLD - pet.turnMeter) / pet.spd),
+    pet.turnMeter >= TURN_THRESHOLD ? 0 : Math.ceil((TURN_THRESHOLD - pet.turnMeter) / pet.spd),
   )));
   for (const pet of living) pet.turnMeter += ticks * pet.spd;
   // Stable input order breaks exact ties; pending ready units keep their meter.

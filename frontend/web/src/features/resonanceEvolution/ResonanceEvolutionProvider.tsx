@@ -92,12 +92,13 @@ export function ResonanceEvolutionProvider({
         const pending = await getPendingResonanceEvolutions();
         if (cancelled) return;
         for (const pet of pending) {
-          const image = getStarterPortrait(pet.speciesId) ?? getKithnaPortrait(pet.speciesId);
-          if (!image) continue;
+          const image = getStarterPortrait(pet.speciesId, pet.fromStage) ?? getKithnaPortrait(pet.speciesId);
+          const evolvedImage = getStarterPortrait(pet.speciesId, pet.toStage);
+          if (!image || !evolvedImage) continue;
           queueEvolution({
             petId: pet.petId, kithName: pet.kithName, evolvedName: pet.evolvedName,
             fromStage: pet.fromStage, toStage: pet.toStage, element: pet.element,
-            fromImage: image, toImage: image,
+            fromImage: image, toImage: evolvedImage,
             currentHp: pet.currentHp, maxHp: pet.maxHp,
           });
         }
@@ -172,7 +173,7 @@ export function ResonanceEvolutionProvider({
     void commitResonanceEvolution(next)
       .then((result) => {
         if (userIdRef.current !== committingUserId) return;
-        setActive({ ...next, currentHp: result.previous_hp, maxHp: result.previous_hp_max });
+        setActive({ ...next, currentHp: result.previous_hp, maxHp: result.pet.hp_max });
         setDisplayedHp(Math.max(1, result.previous_hp));
         setPhase("warningTransparent");
       })
@@ -221,6 +222,7 @@ export function ResonanceEvolutionProvider({
       }
 
       const next = PHASES[currentIndex + 1];
+      if (next === "reveal") setDisplayedHp(active.maxHp ?? 1);
       if (next) setPhase(next);
     }, durations[phase]);
 

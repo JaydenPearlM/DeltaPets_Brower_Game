@@ -83,7 +83,7 @@ type HatchBaseRow = {
   base_total: number;
 };
 
-type EggRow = {
+export type EggRow = {
   id: string;
   user_id: string;
   name: string;
@@ -147,7 +147,7 @@ const RISING_CORRUPTION_EGG_LOSS_CHANCE = 50; // 5%
 const HIGH_CORRUPTION_EGG_LOSS_CHANCE = 120; // 12%
 const TOO_HIGH_CORRUPTION_EGG_LOSS_CHANCE = 250; // 25%
 
-function isMysteryEggProtected(egg: EggRow): boolean {
+export function isMysteryEggProtected(egg: EggRow): boolean {
   const eggName = String(egg.name ?? "").toLowerCase();
 
   if (eggName.includes("mystery")) {
@@ -163,7 +163,7 @@ function isMysteryEggProtected(egg: EggRow): boolean {
   );
 }
 
-async function fetchCurrentAliuneHatchSignal(
+export async function fetchCurrentAliuneHatchSignal(
   nowIso: string,
 ): Promise<AliuneHatchSignal> {
   const { data, error } = await supabaseAdmin
@@ -196,7 +196,7 @@ async function fetchCurrentAliuneHatchSignal(
   };
 }
 
-function getEggLossChancePermille(signal: AliuneHatchSignal): number {
+export function getEggLossChancePermille(signal: AliuneHatchSignal): number {
   const condition = String(signal.condition ?? "stable").toLowerCase();
   const corruption = String(signal.corruption ?? "none").toLowerCase();
 
@@ -254,7 +254,7 @@ async function hydrateHatchedPassiveTrait(pet: Record<string, any>) {
   };
 }
 
-async function rollPassiveTrait() {
+export async function rollPassiveTrait() {
   const { data, error } = await supabaseAdmin
     .from("passive_traits")
     .select("id,key")
@@ -395,7 +395,8 @@ petsRouter.get(
 
       return res.json({
         server_now: new Date(serverNowMs).toISOString(),
-        pet: hydratedPet,
+        pet: points ? { ...hydratedPet, ...points.total, hp_max: points.hp_display,
+          hp_cur: Math.min(hydratedPet.hp_cur, points.hp_display) } : hydratedPet,
         hatch:
           hydratedPet.stage === "egg"
             ? hatchPayload(hydratedPet, serverNowMs)
@@ -996,7 +997,7 @@ petsRouter.post(
             : starter
               ? KITHNA_RARITY_RULES.epic.rarityBonusPoints
               : 0;
-      const hatchAllocationPoints = HATCH_ALLOCATION_POINTS + rarityBonusPoints;
+      const hatchAllocationPoints = HATCH_ALLOCATION_POINTS + (isVoidborneLine(hatchLine) ? rarityBonusPoints : 0);
 
       if (!hatchlingName || !hatchBaseStats || !hatchSpeciesId || !hatchLine) {
         logger.error("[hatch] no hatch species matched egg", {

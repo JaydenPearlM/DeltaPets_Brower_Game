@@ -3,6 +3,11 @@ import { z } from "zod";
 import { AppError } from "../../lib/AppError";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { starterAllocationRequestSchema, choiceRequestSchema, petIdSchema, statKeys } from "./contracts";
+import { findPetSpeciesById } from "../../shared/pets/species/all-species";
+import { isVoidborneLine } from "../../shared/pets/species/voidborne";
+
+const allocationEligible = (pet: { species: string | null; stage: string; line: string; ran_away: boolean }) =>
+  pet.stage !== "egg" && !pet.ran_away && !isVoidborneLine(pet.line) && !!findPetSpeciesById(pet.species);
 
 function parseDatabase<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -53,7 +58,7 @@ export async function readLevel2(userId: string, petId: string) {
   if (allocationResult.error) databaseFailure(allocationResult.error);
   const n = z.number().int().nonnegative();
   const allocations = parseDatabase(z.array(z.object({level:z.number().int().min(1).max(30),hp:n,atk:n,magi:n,def:n,spd:n,mana:n})),allocationResult.data);
-  const supported = pet.stage !== "egg" && (pet.species === "light_starter" || pet.species === "kithna_clodian");
+  const supported = allocationEligible(pet);
   const history = allocations.filter(row=>row.level>1);
   const consistent = history.every(row=>row.level<=pet.level && statKeys.reduce((sum,key)=>sum+row[key],0)===1)
     && new Set(history.map(row=>row.level)).size===history.length
@@ -81,7 +86,7 @@ export async function allocateLevel2(userId: string, petId: string, input: unkno
     "Cannot allocate more than 29 earned points").parse(input);
   const pet = await ownedPet(userId, petId);
   const body = parsed;
-  if (pet.stage === "egg" || pet.species === null || !["light_starter","kithna_clodian"].includes(pet.species)) throw new AppError("Stat allocation is not enabled for this species.",409,"L2_INELIGIBLE");
+  if (!allocationEligible(pet)) throw new AppError("Stat allocation is not enabled for this Kith.",409,"L2_INELIGIBLE");
   const result = await supabaseAdmin.rpc("allocate_level2_stats", {
     p_user_id: userId, p_pet_id: petId, p_request_id: body.requestId, p_allocation: body.allocation,
   });

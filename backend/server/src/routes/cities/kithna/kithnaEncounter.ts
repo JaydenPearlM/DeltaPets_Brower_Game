@@ -7,6 +7,7 @@
 import { Router, Response } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { registryExchangeRouter } from "./registryExchange";
 import { getWildwoodState } from "./wildwoodState";
 import { randomInt as cryptoRandomInt } from "node:crypto";
 import { requireUser, type AuthedRequest } from "../../../middleware/auth";
@@ -31,6 +32,7 @@ import {
 } from "../../../shared/pets/species/legendary-species";
 
 export const kithnaRouter = Router();
+kithnaRouter.use("/registry", registryExchangeRouter);
 
 const ALIUNE_SIGNAL_QUEST_KEY = "aliune_signal_test";
 const ALIUNE_SIGNAL_QUEST_TARGET = 5;
@@ -718,6 +720,13 @@ kithnaRouter.post(
             error: `Not enough ${currency} to recover this Delta.`,
           });
         }
+        if (recoveryError.code === "P0001" && [
+          "That Delta was not found.", "That Delta has not run away.",
+          "The recovery window for that Delta has expired.",
+          "Kith storage is full. Make room before continuing.",
+        ].includes(recoveryError.message)) {
+          return res.status(409).json({ error: recoveryError.message });
+        }
         throw recoveryError;
       }
 
@@ -768,7 +777,7 @@ kithnaRouter.post(
       logger.error("[kithna/lost-registry/recover] failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Failed to recover Delta.",
+        error: "Could not recover this Kith. Please refresh the Registry and try again.",
       });
     }
   },

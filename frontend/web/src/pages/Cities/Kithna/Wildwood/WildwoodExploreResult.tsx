@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import DpPopupWindow from "@/pages/petsPage/components/DpPopupWindow";
 import { getInventoryChangeEventName } from "@/components/inventory/inventory";
 import type { WildwoodRoomView } from "@shared/battle/wildwoodTypes";
+import { WILDWOOD_DISCOVERY_WINDOW_MS } from "@shared/battle/wildwoodTypes";
 import { apiFetch } from "@/lib/api/baseClient";
 
 import type { BackendInventoryItem } from "@/components/inventory/inventory";
@@ -25,7 +26,7 @@ export function itemOpportunityRemaining(room: WildwoodRoomView, now = Date.now(
   const availableAt = Date.parse(room.itemOpportunity.availableAt);
   const expiresAt = Date.parse(room.itemOpportunity.expiresAt);
   if (!Number.isFinite(availableAt) || !Number.isFinite(expiresAt) ||
-      expiresAt - availableAt !== 5_000 || now < availableAt) return 0;
+      expiresAt - availableAt !== WILDWOOD_DISCOVERY_WINDOW_MS || now < availableAt) return 0;
   return Math.max(0, expiresAt - now);
 }
 
@@ -168,6 +169,7 @@ export default function WildwoodExploreResult({
 
       {canCollect && room.itemOpportunity && shinyTarget && createPortal(
         <button type="button" className="ww-discovery-shiny" aria-label="Collect shiny discovery"
+          data-rarity={room.itemOpportunity.rarity ?? 1}
           disabled={busy || collecting} onClick={() => void collect()}>
           <span aria-hidden="true">✦</span>
         </button>, shinyTarget,

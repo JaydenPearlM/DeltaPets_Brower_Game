@@ -13,10 +13,10 @@ test("returning eggs resume hatchery regardless of legacy intro flag", () => {
     assert.equal(entryDestination({ intro_seen, has_hatchery_egg: true }), "/hatchery");
   }
 });
-test("hatched pets take precedence over intro flag and spare eggs", () => {
+test("returning players with hatched pets enter profile regardless of intro flag and spare eggs", () => {
   for (const intro_seen of [false, true]) {
     for (const has_hatchery_egg of [false, true]) {
-      assert.equal(entryDestination({ intro_seen, has_hatchery_egg, has_hatched_pet: true }), "/pets");
+      assert.equal(entryDestination({ intro_seen, has_hatchery_egg, has_hatched_pet: true }), "/profile");
     }
   }
 });

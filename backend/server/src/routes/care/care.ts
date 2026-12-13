@@ -691,6 +691,16 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
       return res.json(await buildNoPetCareResponse(userId, team));
     }
 
+    const deltaElements = ["water","fire","earth","air","ice","storm","light","shadow"];
+    const deltaItems = await supabaseAdmin.from("inventory")
+      .select("qty, item_defs!inner(slug)").eq("user_id", userId)
+      .in("item_defs.slug", deltaElements.map(element => `${element}-delta`));
+    if (deltaItems.error) throw deltaItems.error;
+    const deltaBalances = Object.fromEntries(deltaElements.map(element => [element, 0]));
+    for (const row of deltaItems.data ?? []) {
+      const definition = Array.isArray(row.item_defs) ? row.item_defs[0] : row.item_defs;
+      if (definition?.slug) deltaBalances[definition.slug.replace(/-delta$/, "")] = row.qty;
+    }
     const battleStats = await getBattleStats(userId, activePetResolved.id);
     let stats: any = null;
     let total_points: number | null = null;
@@ -712,6 +722,8 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
       stats = pointsResult.total ?? null;
       total_points = pointsResult.total_points ?? null;
       hp_display = pointsResult.hp_display ?? null;
+      activePetResolved = { ...activePetResolved, ...pointsResult.total,
+        hp_max: pointsResult.hp_display, hp_cur: Math.min(activePetResolved.hp_cur, pointsResult.hp_display) };
     }
 
     // starter_merchant is null on the happy path: the active pet's existence
@@ -742,6 +754,7 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
         stats,
         total_points,
         hp_display,
+        delta_balances: deltaBalances,
         elements: null,
         team,
         character_profile: characterProfile,
@@ -779,6 +792,7 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
       stats,
       total_points,
       hp_display,
+      delta_balances: deltaBalances,
       elements,
       team,
       character_profile: characterProfile,

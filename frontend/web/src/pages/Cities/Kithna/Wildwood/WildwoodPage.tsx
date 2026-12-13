@@ -308,6 +308,7 @@ export default function WildwoodPage() {
         id: p.sourcePetId ?? p.id,
         name: p.name,
         speciesId: p.speciesId,
+        stage: p.stage,
         imageUrl: room?.images[p.id],
         level: p.level,
         spd: p.spd,
@@ -320,6 +321,7 @@ export default function WildwoodPage() {
                 id: slot.pet.id,
                 name: slot.pet.nickname || slot.pet.name || "Unnamed Kith",
                 speciesId: slot.pet.species ?? "",
+                stage: slot.pet.stage,
                 imageUrl: slot.pet.portrait_url,
                 level: slot.pet.level,
                 spd: slot.pet.spd,
@@ -366,6 +368,12 @@ export default function WildwoodPage() {
         <nav className="ww-navigation" aria-label="Wildwood navigation">
           <Link to="/cities/kithna">← Back to Kithna</Link>
         </nav>
+
+        <p className="ww-rotate-hint" role="note">
+          Turn your phone sideways for the best Wildwood experience. If the screen
+          stays upright, turn off rotation lock. You can also keep playing upright.
+          Turn your phone upright again after returning to Kithna.
+        </p>
 
         {departureError && (
           <p className="ww-error" role="alert">
@@ -426,7 +434,7 @@ export default function WildwoodPage() {
                   );
                   const species = findPetSpeciesById(pet.speciesId);
                   const companionPortrait =
-                    getStarterPortrait(pet.speciesId) ||
+                    getStarterPortrait(pet.speciesId, pet.stage) ||
                     getKithnaPortrait(pet.speciesId) ||
                     pet.imageUrl;
                   const element = species
@@ -634,7 +642,7 @@ export default function WildwoodPage() {
                                 kithna_shade: shadeCorrupt,
                               } as Record<string, string>
                             )[pet.speciesId]
-                          : (getBattleBackSprite(pet.speciesId) ??
+                          : (getBattleBackSprite(pet.speciesId, pet.stage) ??
                             room.images[pet.id])
                       }
                     />
@@ -674,6 +682,9 @@ export default function WildwoodPage() {
               </div>}
             </section>
 
+            {room?.deltaRewards?.map(reward => (
+              <p key={reward.enemyId} role="status">Confirmed reward · {reward.element} Delta +{reward.amount}</p>
+            ))}
             {room?.xpReward && !(room.pveEnabled && battle) && (
               <p className="ww-confirmed-reward" role="status">
                 Confirmed reward · XP +{room.xpReward.amount} · Level{" "}
