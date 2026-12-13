@@ -1,3 +1,4 @@
+import { calculateKithStats } from "../../../shared/pets/statCalculation";
 import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 import { logger } from "../../../lib/logger";
@@ -14,6 +15,17 @@ import { isVoidborneLine, VOIDBORNE_HATCH_BONUS_POINTS } from "../../../shared/p
 import { VELUNE } from "../../../shared/pets/species/legendary-species";
 import { type EggRow, isMysteryEggProtected, fetchCurrentAliuneHatchSignal,
   getEggLossChancePermille, rollPassiveTrait } from "../../routePets/routePets";
+
+export function registryEggRarity(egg: EggRow) {
+  return findNonStarterSpeciesById(egg.species)?.rarity ?? null;
+}
+
+export function registryEggPrice(egg: EggRow): number | null {
+  if (isMysteryEggProtected(egg) || isVoidborneLine(egg.line)) return null;
+  const rarity = registryEggRarity(egg);
+  const prices = { common: 100, uncommon: 250, rare: 500, epic: 1000 };
+  return rarity ? prices[rarity] : null;
+}
 
 // Resolve using the same definitions/precedence as the existing hatch endpoint.
 // No species selection or rarity roll is performed: the sold egg already owns it.
@@ -64,13 +76,22 @@ export async function buildRegistryCandidate(egg: EggRow) {
   }
   const strengths = sanitizeGrowthStrongStats(egg.growth_strong_stats);
   const weakness = sanitizeGrowthWeakStat(egg.growth_weak_stat);
-  const hp = Math.max(1, (base.hp + iv.hp) * 2);
-  return { base, iv, pet: {
+  let effects: Record<string, unknown> = {};
+  if (passiveId || passiveKey) {
+    let query = supabaseAdmin.from("passive_traits").select("effects").eq("is_active", true);
+    query = passiveId ? query.eq("id", passiveId) : query.eq("key", passiveKey);
+    const { data, error } = await query.maybeSingle();
+    if (error) throw error;
+    if (data?.effects && typeof data.effects === "object" && !Array.isArray(data.effects)) effects = data.effects;
+  }
+  const calculated = calculateKithStats(base, iv, strengths, weakness || null, effects, !isVoidborneLine(line));
+  const { total, hpMax: hp } = calculated;
+  return { base, iv, raw_stats: total, pet: {
     species: id, name, nickname: null, line, stage: "hatchling", level: 1, xp: 0,
     hatched_at: new Date().toISOString(), unspent_points: 0,
     gender: legendary?.gender ?? rollGender(), hp_max: hp, hp_cur: hp,
-    atk: base.atk + iv.atk, def: base.def + iv.def, spd: base.spd + iv.spd,
-    magi: base.magi + iv.magi, mana: base.mana + iv.mana,
+    atk: total.atk, def: total.def, spd: total.spd,
+    magi: total.magi, mana: total.mana,
     hunger: 50, clean: 50, happy: 50, comfort: 50, rest: 50, energy: 100, bond: 0, neglect_hours: 0,
     personality_id: personalityId ?? null, personality_key: personalityKey ?? null,
     passive_trait_id: passiveId ?? null, passive_trait_key: passiveKey ?? null,

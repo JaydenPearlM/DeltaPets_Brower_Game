@@ -82,3 +82,63 @@
   border-color: #c084fc !important;
   background: rgba(192, 132, 252, 0.14) !important;
 }
+
+.lostKithRegistryWindow.lostKithRegistryWindow--exchange {
+  width: min(1100px, 100%);
+  max-width: 1100px;
+}
+.lostKithRegistryWindow .registryToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.lostKithRegistryWindow .registryLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.lostKithRegistryWindow--exchange .registryLayout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lostKithRegistryWindow .registrySection {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--dp-panel-border-blue, #377f9c);
+  border-radius: 12px;
+  background-color: var(--dp-panel-bg-bottom, #071d31);
+  background-image: var(--dp-standard-panel-blue-grid);
+  background-size: var(--dp-popup-grid-size) var(--dp-popup-grid-size);
+  box-shadow: inset 0 0 0 1px var(--dp-panel-inner-border), var(--dp-glow-cyan);
+  overflow-wrap: anywhere;
+}
+.lostKithRegistryWindow .registrySection h2 { margin: 0 0 12px; color: var(--dp-gold, #f4d36b); }
+.lostKithRegistryWindow .registrySection p { font-size: 14px; }
+.lostKithRegistryWindow .registryAdoptionCenter { grid-column: 1 / -1; }
+.lostKithRegistryWindow .registryCards { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.lostKithRegistryWindow .registryAdoptionCards { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.lostKithRegistryWindow .registryCard { display: flex; align-items: flex-start; gap: 12px; min-width: 0; border-top: 1px solid var(--dp-panel-border-blue, #377f9c); padding-top: 12px; }
+.lostKithRegistryWindow .registryCard > div { min-width: 0; flex: 1; }
+.lostKithRegistryWindow .registryCard img { width: 64px; height: 64px; flex: 0 0 64px; object-fit: contain; }
+.lostKithRegistryWindow .registryConfirm { display: flex; flex-wrap: wrap; gap: 8px; }
+.lostKithRegistryWindow .registryConfirm p { flex-basis: 100%; }
+.lostKithRegistryWindow button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--dp-cyan, #67e8f9);
+  border-radius: 8px;
+  color: var(--dp-text, #f8f4df);
+  background: rgba(103, 232, 249, 0.12);
+  font: inherit;
+  cursor: pointer;
+}
+.lostKithRegistryWindow button:disabled { opacity: 0.5; cursor: default; }
+.lostKithRegistryWindow .lostKithRegistryEntry,
+.lostKithRegistryWindow .lostKithRegistryActions { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .lostKithRegistryWindow--exchange .registryLayout { grid-template-columns: minmax(0, 1fr); }
+  .lostKithRegistryWindow .registrySection { padding: 12px; }
+}
