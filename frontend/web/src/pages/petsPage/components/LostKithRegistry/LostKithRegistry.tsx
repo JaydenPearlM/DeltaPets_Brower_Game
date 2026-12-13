@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetch, ApiError } from "@/lib/api/baseClient";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { apiFetch } from "@/lib/api/baseClient";
 import DpPopupWindow from "@/pages/petsPage/components/DpPopupWindow";
 import "./LostKithRegistry.css";
 
@@ -22,6 +23,9 @@ type LostKithRegistryProps = {
   open: boolean;
   onClose: () => void;
   onRecovered: () => void;
+  wallet?: ReactNode;
+  eggBuyer?: ReactNode;
+  adoptionCenter?: ReactNode;
 };
 
 function getRemainingMs(expiresAt: string, now: number): number {
@@ -43,13 +47,21 @@ export default function LostKithRegistry({
   open,
   onClose,
   onRecovered,
+  wallet,
+  eggBuyer,
+  adoptionCenter,
 }: LostKithRegistryProps) {
   const [entries, setEntries] = useState<LostKithEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recoveringId, setRecoveringId] = useState<string | null>(null);
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const recoveryInFlight = useRef(false);
+  const listRequest = useRef(0);
 
   const loadEntries = useCallback(async () => {
+    if (recoveryInFlight.current) return;
+    const request = ++listRequest.current;
     setLoading(true);
     setError(null);
 
@@ -57,15 +69,17 @@ export default function LostKithRegistry({
       const data = await apiFetch<{ entries: LostKithEntry[] }>(
         "/api/kithna/lost-registry",
       );
-      setEntries(data.entries ?? []);
+      if (!Array.isArray(data.entries)) throw new Error("The Registry response could not be read.");
+      if (request === listRequest.current) setEntries(data.entries);
     } catch (err) {
+      if (request !== listRequest.current) return;
       setError(
-        err instanceof ApiError
+        err instanceof Error
           ? err.message
           : "Could not load the Lost Kith Registry.",
       );
     } finally {
-      setLoading(false);
+      if (request === listRequest.current) setLoading(false);
     }
   }, []);
 
@@ -83,7 +97,7 @@ export default function LostKithRegistry({
       setNow(Date.now());
     }, 30_000);
 
-    return () => window.clearInterval(intervalId);
+    return () => { ++listRequest.current; window.clearInterval(intervalId); };
   }, [open, loadEntries]);
 
   useEffect(() => {
@@ -105,23 +119,41 @@ export default function LostKithRegistry({
   }, [open, loading, entries, now, loadEntries]);
 
   async function recover(petId: string, currency: "dots" | "crystals") {
+    if (recoveryInFlight.current) return;
+    recoveryInFlight.current = true;
     setRecoveringId(petId);
     setError(null);
+    setRecoveryMessage(null);
 
     try {
-      await apiFetch("/api/kithna/lost-registry/recover", {
+      const result = await apiFetch<{
+        success: boolean;
+        pet_id: string;
+        destination: "storage" | "party";
+      }>("/api/kithna/lost-registry/recover", {
         method: "POST",
         json: { petId, currency },
       });
 
+      if (result.success !== true || result.pet_id !== petId ||
+          !["storage", "party"].includes(result.destination)) {
+        throw new Error("Recovery could not be confirmed. Refresh the Registry before retrying.");
+      }
+
+      ++listRequest.current;
+      setLoading(false);
       setEntries((prev) => prev.filter((entry) => entry.pet_id !== petId));
+      setRecoveryMessage(result.destination === "storage"
+        ? "Your Kith has returned to storage."
+        : "Your Kith has returned to the main team.");
       onRecovered();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not recover that Delta.",
+        err instanceof Error ? err.message : "Could not recover that Delta.",
       );
     } finally {
       setRecoveringId(null);
+      recoveryInFlight.current = false;
     }
   }
 
@@ -131,8 +163,11 @@ export default function LostKithRegistry({
       onClose={onClose}
       label="Lost Kith Registry"
       size="large"
-      className="lostKithRegistryWindow"
+      className={`lostKithRegistryWindow${eggBuyer ? " lostKithRegistryWindow--exchange" : ""}`}
     >
+      <div className="registryToolbar"><button type="button" onClick={onClose}>← Back to Kithna</button>{wallet}</div>
+      <div className="registryLayout">
+      <section className="registrySection registryRecovery" aria-label="Recover runaway Kith">
       <div className="lostKithRegistryHeader">
         <h2>Lost Kith Registry</h2>
         <p>
@@ -141,11 +176,12 @@ export default function LostKithRegistry({
         </p>
       </div>
 
-      {error ? <p className="lostKithRegistryError">{error}</p> : null}
+      {error ? <p className="lostKithRegistryError" role="alert">{error}</p> : null}
+      {recoveryMessage ? <p role="status">{recoveryMessage} <Link to="/hatchery">Open Hatchery storage</Link></p> : null}
 
       {loading ? (
         <p className="lostKithRegistryEmpty">Loading...</p>
-      ) : entries.length === 0 ? (
+      ) : !error && entries.length === 0 ? (
         <p className="lostKithRegistryEmpty">
           No runaway Deltas waiting for recovery right now.
         </p>
@@ -193,6 +229,10 @@ export default function LostKithRegistry({
           })}
         </ul>
       )}
+      </section>
+      {eggBuyer}
+      {adoptionCenter}
+      </div>
     </DpPopupWindow>
   );
 }

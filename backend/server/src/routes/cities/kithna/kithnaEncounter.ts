@@ -7,6 +7,7 @@
 import { Router, Response } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { registryExchangeRouter } from "./registryExchange";
 import { getWildwoodState } from "./wildwoodState";
 import { randomInt as cryptoRandomInt } from "node:crypto";
 import { requireUser, type AuthedRequest } from "../../../middleware/auth";
@@ -31,6 +32,7 @@ import {
 } from "../../../shared/pets/species/legendary-species";
 
 export const kithnaRouter = Router();
+kithnaRouter.use("/registry", registryExchangeRouter);
 
 const ALIUNE_SIGNAL_QUEST_KEY = "aliune_signal_test";
 const ALIUNE_SIGNAL_QUEST_TARGET = 5;
