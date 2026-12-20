@@ -1,3 +1,4 @@
+const vaultOutput = require('./vault-output.cjs');
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),os=require('os'),crypto=require('crypto');
 const {execFileSync}=require('child_process');
 assert.equal(os.hostname().toLowerCase(),'aska');
@@ -20,4 +21,4 @@ assert.equal(fingerprint(),before,'Player rows changed');assert.equal(sql('SELEC
 for(const fn of ['calculate_pet_combat_stats(uuid)','commit_solen_lowform(uuid,uuid,text,text)','settle_wildwood_victory_rewards(uuid,uuid)','kith_progression_readiness()']){
 assert.equal(sql(`SELECT has_function_privilege('authenticated','public.${fn}','EXECUTE')`),'f');assert.equal(sql(`SELECT has_function_privilege('service_role','public.${fn}','EXECUTE')`),'t');}
 const result={status:'PASS',scope:'ASKA local Docker only',backup:dump,backupBytes:fs.statSync(dump).size,sha256:crypto.createHash('sha256').update(fs.readFileSync(dump)).digest('hex'),migration:version,readiness:2,playerRowsUnchanged:true,serviceOnlyPermissions:true};
-fs.writeFileSync('output/wildwood-speed-local-application.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+fs.writeFileSync(vaultOutput('wildwood-speed-local-application.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));

@@ -1,3 +1,4 @@
+const vaultOutput = require('./vault-output.cjs');
 // Local signed-out regression check. Uses an existing Playwright installation.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -8,7 +9,7 @@ const pages = { '/support': 'Customer Support', '/privacy-policy': 'Privacy Poli
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
   const results = [];
-  fs.mkdirSync('output/public-pages', { recursive: true });
+  fs.mkdirSync(vaultOutput('public-pages'), { recursive: true });
   try {
     for (const width of [1440, 390]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
@@ -38,7 +39,7 @@ const pages = { '/support': 'Customer Support', '/privacy-policy': 'Privacy Poli
           footer: document.querySelector('footer').getBoundingClientRect().bottom,
         }));
         assert(shell.root >= shell.footer - 1, 'Public page shell must contain the footer');
-        await page.screenshot({ path: `output/public-pages/${path.slice(1)}-${width}.png`, fullPage: true });
+        await page.screenshot({ path: vaultOutput(`public-pages/${path.slice(1)}-${width}.png`), fullPage: true });
         for (const [target, heading] of Object.entries(pages)) {
           await page.locator(`footer a[href="${target}"]`).click();
           await page.getByRole('heading', { level: 1, name: heading, exact: true }).waitFor();
@@ -58,7 +59,7 @@ const pages = { '/support': 'Customer Support', '/privacy-policy': 'Privacy Poli
       results.push({ width, alphaGatePreserved: true, authRedirectPreserved: true, runtimeErrors: errors });
       await context.close();
     }
-    fs.writeFileSync('output/public-pages/verification.json', JSON.stringify(results, null, 2));
+    fs.writeFileSync(vaultOutput('public-pages/verification.json'), JSON.stringify(results, null, 2));
     console.log(JSON.stringify(results, null, 2));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
