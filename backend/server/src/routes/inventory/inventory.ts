@@ -107,7 +107,7 @@ inventoryRouter.put("/relic", requireUser, async (req: AuthedRequest, res: Respo
       p_user_id: req.user!.id, p_pet_id: parsed.data.petId, p_slug: parsed.data.slug,
     });
     if (error) {
-      const expected = new Set(["You do not own that Kith.", "No unequipped copy of that relic is available."]);
+      const expected = new Set(["You do not own that Kith.", "No unequipped copy of that relic is available.", "Pre-Hatchlings cannot equip Relics."]);
       return res.status(expected.has(error.message) ? 409 : 503).json({
         error: expected.has(error.message) ? error.message : "Relic equipment is unavailable until the equipment update is enabled.",
       });

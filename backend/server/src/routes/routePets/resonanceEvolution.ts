@@ -6,8 +6,39 @@ import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { logger } from "../../lib/logger";
 import { findPetSpeciesById } from "../../shared/pets/species/all-species";
 import type { PetStage } from "../../shared/types/petStages";
+import { HATCHLING_BOND } from "../../shared/pets/care/stageCare";
+import { applyCareDecay } from "../../shared/pets/care/CareDecay";
 
 export const resonanceEvolutionRouter = Router();
+
+resonanceEvolutionRouter.post("/:petId/reveal-hatchling", requireUser, async (req: AuthedRequest, res: Response) => {
+  const id = z.string().uuid().safeParse(req.params.petId);
+  if (!id.success) return res.status(400).json({ error: "Invalid Kith ID." });
+  const userId = req.user!.id;
+  try {
+    const { data: pet, error } = await supabaseAdmin.from("pets").select("*")
+      .eq("id", id.data).eq("user_id", userId).eq("stage", "pre_hatchling").maybeSingle();
+    if (error) throw error;
+    if (!pet) return res.status(409).json({ error: "Pre-Hatchling unavailable. Refresh and retry." });
+    const species = findPetSpeciesById(pet.species);
+    if (!species || !("evolution" in species) || species.line !== pet.line)
+      return res.status(409).json({ error: "Original species could not be verified." });
+    const care = applyCareDecay(pet);
+    if (care.ran_away || pet.bond < HATCHLING_BOND)
+      return res.status(409).json({ error: "This Kith is not ready to evolve." });
+    const result = await supabaseAdmin.rpc("reveal_pre_hatchling", {
+      p_user_id: userId, p_pet_id: id.data, p_species: species.id,
+      p_name: species.evolution.hatchling, p_expected: pet,
+      p_care: { hunger: care.hunger, clean: care.clean, happy: care.happy,
+        comfort: care.comfort, rest: care.rest, energy: care.energy, neglect_hours: care.neglect_hours },
+    });
+    if (result.error) throw result.error;
+    if (!result.data) return res.status(409).json({ error: "Kith changed. Refresh and retry." });
+    return res.json({ message: `Your Kith evolved into ${species.evolution.hatchling}!` });
+  } catch {
+    return res.status(503).json({ error: "Unable to confirm evolution. Refresh before retrying." });
+  }
+});
 
 // Only enable a species once its real Lowform data AND stage-specific artwork
 // are connected to the gameplay provider. Hatchling aliases and preview art

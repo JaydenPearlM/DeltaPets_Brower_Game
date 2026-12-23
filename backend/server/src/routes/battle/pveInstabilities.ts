@@ -67,13 +67,16 @@ pveInstabilitiesRouter.post(
       // Verify pet ownership
       const { data: pet, error: petError } = await supabaseAdmin
         .from("pets")
-        .select("id, name, level")
+        .select("id, name, level, stage")
         .eq("id", petId)
         .eq("user_id", userId)
         .single();
 
       if (petError || !pet) {
         return res.status(404).json({ error: "Pet not found" });
+      }
+      if (pet.stage === "pre_hatchling") {
+        return res.status(409).json({ error: "Pre-Hatchlings cannot enter combat." });
       }
 
       // Check if user already has an active run for this instability

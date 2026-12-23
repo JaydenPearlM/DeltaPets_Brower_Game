@@ -3,7 +3,7 @@
 // Shared species registry
 // ========================================
 
-import type { PetStage } from "../../types/petStages";
+import { PET_STAGES, preHatchlingName, type PetStage } from "../../types/petStages";
 
 export type SharedElementLine =
   | "null_element"
@@ -316,14 +316,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
   },
 ];
 
-export const PET_STAGES: PetStage[] = [
-  "egg",
-  "hatchling",
-  "lowform",
-  "highform",
-  "legion",
-  "mythical_legendary",
-];
+export { PET_STAGES };
 
 /**
  * Compatibility export for code that still expects a flat starter list.
@@ -370,6 +363,9 @@ export function getSpeciesStageName(
   switch (stage) {
     case "egg":
       return species.evolution.egg;
+
+    case "pre_hatchling":
+      return preHatchlingName(species.line);
 
     case "hatchling":
       return species.evolution.hatchling;

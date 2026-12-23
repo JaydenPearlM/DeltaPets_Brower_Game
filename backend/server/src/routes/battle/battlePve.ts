@@ -449,6 +449,9 @@ battlePveRouter.post(
           error: "One or more pets were not found for this user.",
         });
       }
+      if (pets.some(pet => "stage" in pet && pet.stage === "pre_hatchling")) {
+        return res.status(409).json({ error: "Pre-Hatchlings cannot enter combat." });
+      }
 
       if (
         (pets as Array<{ species?: string | null }>).some(

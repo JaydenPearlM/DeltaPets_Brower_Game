@@ -14,6 +14,8 @@ import { requireUser, type AuthedRequest } from "../../../middleware/auth";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 import { logger } from "../../../lib/logger";
 import { getDeltaTime } from "../../../lib/deltaTime";
+import { rollIV } from "../../../lib/stats/individualValues";
+import { HATCH_ALLOCATION_POINTS } from "../../routePets/petsType";
 import { awardXpToActivePet } from "../../../pets/petProgression";
 import { insertBaseStats, fetchTotalPoints } from "../../routePets/petsStats";
 import {
@@ -451,6 +453,8 @@ kithnaRouter.post(
           p_user_id: userId, p_room_id: pendingEncounter.wildwoodRoomId,
           p_encounter_id: pendingEncounter.encounterId,
           p_egg: {
+            origin_region: "Kithna", origin_location: "Wildwood",
+            acquisition_method: "wildwood", egg_iv: rollIV(HATCH_ALLOCATION_POINTS),
             name: species.evolution.egg, species: species.id, rarity: species.rarity, line: species.line,
             pending_hatch_minutes: species.rules.hatchMinutes?.min ?? eggQuality.hatch_minutes,
             hatch_time_alignment: timeOfDay, growth_strong_stats: eggQuality.growth_strong_stats,
@@ -469,9 +473,7 @@ kithnaRouter.post(
 
       pendingRoamEncounterByUser.delete(userId);
 
-      const { data: insertedPet, error: insertError } = await supabaseAdmin
-        .from("pets")
-        .insert({
+      const eggRecord = {
           user_id: userId,
           name: species.evolution.egg,
           species: species.id,
@@ -490,9 +492,15 @@ kithnaRouter.post(
           passive_trait_id: eggQuality.passive_trait_id,
           passive_trait_key: eggQuality.passive_trait_key,
           mutation_capacity: eggQuality.mutation_capacity,
-        })
-        .select("*")
-        .single();
+      };
+      const insertEgg = (row: typeof eggRecord) => supabaseAdmin.from("pets").insert(row).select("*").single();
+      const regionalEgg = { ...eggRecord, origin_region: "Kithna", acquisition_method: "roam",
+        egg_iv: rollIV(HATCH_ALLOCATION_POINTS) };
+      let inserted = await insertEgg(regionalEgg);
+      // Before migration, PostgREST rejects unknown columns before executing the insert.
+      if (inserted.error?.code === "PGRST204" && /egg_iv|origin_region|acquisition_method/.test(inserted.error.message))
+        inserted = await insertEgg(eggRecord);
+      const { data: insertedPet, error: insertError } = inserted;
 
       if (insertError) {
         pendingRoamEncounterByUser.set(userId, pendingEncounter);

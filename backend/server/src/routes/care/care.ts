@@ -9,6 +9,7 @@ import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { fetchTotalPoints } from "../routePets/petsStats";
 import { fetchActivePet } from "../routePets/petsRepo";
 import { applyCareDecay } from "../../shared/pets/care/CareDecay";
+import { isNeglected } from "../../shared/pets/care/stageCare";
 import { findCharacterProfileBySpeciesId } from "../../shared/pets/characterProfiles/characterRegistry";
 import {
   normalizePetForClient,
@@ -109,7 +110,7 @@ function petNeedsRunawayLock(pet: Record<string, any>) {
   const happy = wholeCare(pet.happy, 50);
   const neglectHours = wholeStat(pet.neglect_hours, 0, 0);
 
-  return (hunger <= 0 || clean <= 0 || happy <= 0) && neglectHours >= 72;
+  return isNeglected(pet.stage, hunger, clean, happy) && neglectHours >= 72;
 }
 
 async function markPetAsRunaway(pet: Record<string, any>) {
@@ -552,7 +553,7 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
               source.species?.trim() || source.name?.trim() || "Unknown Delta",
             nickname:
               source.nickname?.trim() || source.name?.trim() || "Unnamed Delta",
-            stage: titleCaseValue(source.stage, "Unknown"),
+            stage: rawStage === "pre_hatchling" ? rawStage : titleCaseValue(source.stage, "Unknown"),
             stageKey: rawStage,
             personality: titleCaseValue(
               source.personality_name ??

@@ -55,7 +55,7 @@ export async function buildRegistryCandidate(egg: EggRow) {
   const lossChance = isMysteryEggProtected(egg) || legendary || egg.is_favorite
     ? 0 : getEggLossChancePermille(signal);
   if (lossChance > 0 && randomInt(1000) < lossChance) return null;
-  const iv = rollIV(allocation);
+  const iv = egg.egg_iv ?? rollIV(allocation);
   if (sumStats(iv) !== allocation) throw new Error("Invalid hatch stat roll.");
   let personalityId = egg.personality_id;
   let personalityKey = egg.personality_key;
@@ -95,7 +95,7 @@ export async function buildRegistryCandidate(egg: EggRow) {
     hunger: 50, clean: 50, happy: 50, comfort: 50, rest: 50, energy: 100, bond: 0, neglect_hours: 0,
     personality_id: personalityId ?? null, personality_key: personalityKey ?? null,
     passive_trait_id: passiveId ?? null, passive_trait_key: passiveKey ?? null,
-    growth_strong_stats: strengths, growth_weak_stat: weakness ?? "",
+    growth_strong_stats: strengths, growth_weak_stat: weakness,
     hatch_time_alignment: egg.hatch_time_alignment ?? "",
     description: generatePetDescription({ species: name, name, nickname: null, stage: "hatchling",
       element: line, personality_name: personalityKey, strengths, weakness }),

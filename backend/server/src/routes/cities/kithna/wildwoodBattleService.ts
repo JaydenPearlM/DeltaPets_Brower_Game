@@ -400,7 +400,8 @@ async function loadTeam(userId: string): Promise<WildwoodTeamMember[]> {
   }
 
   return Promise.all(
-    ids.map(async (id, index): Promise<WildwoodTeamMember> => {
+    ids.filter(id => !parsed.data.some(p => p.id === id && p.stage === "pre_hatchling"))
+    .map(async (id, index): Promise<WildwoodTeamMember> => {
       const pet = parsed.data.find((entry) => entry.id === id)!;
       const species = findPetSpeciesById(pet.species);
 

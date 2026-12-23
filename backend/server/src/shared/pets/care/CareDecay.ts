@@ -1,6 +1,7 @@
 import { getDeltaTime } from "../../../lib/deltaTime";
 import { safeNum } from "../../../lib/utils";
 import { CARE_DECAY_STEP_MINUTES } from "../../constants";
+import { careForStage, isNeglected } from "./stageCare";
 
 type CareDecayLogKind = "skipped" | "output";
 
@@ -17,6 +18,7 @@ export function setCareDecayLogger(logger: CareDecayLogger | null) {
 
 export type CarePet = {
   id: string;
+  stage?: string | null;
   is_favorite?: boolean;
   hunger?: number | null;
   clean?: number | null;
@@ -67,12 +69,6 @@ function isPetCurrentlyAsleep(
 
   return false;
 }
-
-const HUNGER_STEP_MINUTES = CARE_DECAY_STEP_MINUTES.hunger;
-const CLEAN_STEP_MINUTES = CARE_DECAY_STEP_MINUTES.clean;
-const HAPPY_STEP_MINUTES = CARE_DECAY_STEP_MINUTES.happy;
-const COMFORT_STEP_MINUTES = CARE_DECAY_STEP_MINUTES.comfort;
-const REST_STEP_MINUTES = CARE_DECAY_STEP_MINUTES.rest;
 
 const PERSONALITY_STEP_OFFSETS = [-30, -15, 0, 15, 30] as const;
 
@@ -167,9 +163,7 @@ function buildRunawayState(args: {
     addElapsedHours,
   } = args;
 
-  const isNeglected = hunger <= 0 || clean <= 0 || happy <= 0;
-
-  const neglectHours = isNeglected
+  const neglectHours = isNeglected(pet.stage, hunger, clean, happy)
     ? neglectBase + (addElapsedHours ? elapsedHours : 0)
     : 0;
 
@@ -275,30 +269,31 @@ export function applyCareDecay<T extends CarePet>(pet: T): T {
   );
   const elapsedHours = elapsedMinutes / 60;
 
+  const { minutes } = careForStage(pet.stage);
   const hungerStepMinutes = personalityStepMinutes(
     pet.personality_key,
     "hunger",
-    HUNGER_STEP_MINUTES,
+    minutes.hunger,
   );
   const cleanStepMinutes = personalityStepMinutes(
     pet.personality_key,
     "clean",
-    CLEAN_STEP_MINUTES,
+    minutes.clean,
   );
   const happyStepMinutes = personalityStepMinutes(
     pet.personality_key,
     "happy",
-    HAPPY_STEP_MINUTES,
+    minutes.happy,
   );
   const comfortStepMinutes = personalityStepMinutes(
     pet.personality_key,
     "comfort",
-    COMFORT_STEP_MINUTES,
+    minutes.comfort,
   );
   const restStepMinutes = personalityStepMinutes(
     pet.personality_key,
     "rest",
-    REST_STEP_MINUTES,
+    minutes.rest,
   );
 
   const hungerLoss = stepsFromMinutes(elapsedMinutes, hungerStepMinutes);

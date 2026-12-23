@@ -67,7 +67,7 @@ function failure(error: { message: string }): never {
 }
 
 export function skillState(pet: SkillPet, learned: LearnedSkill[], claims: SkillClaim[], definitions: SkillDefinition[]) {
-  const path = pet.stage === "egg" || pet.species === null ? [] : learningPath(pet.species, pet.line);
+  const path = (pet.stage === "egg" || pet.stage === "pre_hatchling") || pet.species === null ? [] : learningPath(pet.species, pet.line);
   const known = path.flatMap(m => m.candidates);
   const learnedDetails = learned.map(row => ({ ...row, definition: definitions.find(d => d.id === row.skill_id) ?? null }));
   const slots = learned.filter(row => row.equipped_slot !== null);
@@ -90,7 +90,7 @@ export function skillState(pet: SkillPet, learned: LearnedSkill[], claims: Skill
     || claims.filter(c => c.equipment_decision === "pending").length > 1;
   const next = path.find(m => m.level <= pet.level && !claims.some(c => c.milestone_key === m.milestoneKey));
   const pending = claims.find(c => c.equipment_decision === "pending") ?? null;
-  const status = pet.stage === "egg" ? "ineligible" : !path.length ? "definitions_unavailable" : inconsistent ? "reconciliation_required"
+  const status = (pet.stage === "egg" || pet.stage === "pre_hatchling") ? "ineligible" : !path.length ? "definitions_unavailable" : inconsistent ? "reconciliation_required"
     : pet.ran_away ? "ineligible" : "available";
   const combatSkills = learnedDetails.flatMap(row => {
     const candidate = known.find(c => c.slug === row.definition?.slug);
@@ -120,7 +120,7 @@ export async function readSkillState(pet: SkillPet) {
 }
 
 export async function learnSkill(userId: string, pet: SkillPet, slug: string) {
-  if (pet.stage === "egg" || pet.species === null) failure({ message: "SKILL_INELIGIBLE" });
+  if ((pet.stage === "egg" || pet.stage === "pre_hatchling") || pet.species === null) failure({ message: "SKILL_INELIGIBLE" });
   const milestone = learningPath(pet.species, pet.line).find(m => m.candidates.some(c => c.slug === slug));
   if (!milestone || pet.level < milestone.level || pet.ran_away) failure({ message: "SKILL_INELIGIBLE" });
   const result = await supabaseAdmin.rpc("claim_species_skill", {
@@ -132,7 +132,7 @@ export async function learnSkill(userId: string, pet: SkillPet, slug: string) {
 }
 
 export async function decideEquipment(userId: string, pet: SkillPet, input: unknown) {
-  if (pet.stage === "egg") failure({ message: "SKILL_INELIGIBLE" });
+  if ((pet.stage === "egg" || pet.stage === "pre_hatchling")) failure({ message: "SKILL_INELIGIBLE" });
   const body = z.object({ milestoneKey: z.string().refine(v => skillMilestones.some(l => v === `level-${l}`)),
     slot: z.number().int().min(1).max(4).nullable() }).strict().parse(input);
   const result = await supabaseAdmin.rpc("resolve_species_skill_equipment", {

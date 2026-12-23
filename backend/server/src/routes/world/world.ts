@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { logger } from "../../lib/logger";
+import { getEggLossChancePermille, HATCH_CORRUPTION_ROLL_MAX } from "../../shared/pets/eggCorruption";
+
+// Only one Hatchery exists. Never attribute another region's global report to it.
+const hatcheryRegion = "Kithna";
 
 export const worldRouter = Router();
 
@@ -30,7 +34,8 @@ worldRouter.get("/aliune-signal", async (_req, res) => {
   if (!data) {
     return res.json({
       condition: "stable",
-      region: "Kithna",
+      region: hatcheryRegion,
+      hatchery: { region: hatcheryRegion, corruptionPercent: null },
       town: "Tutorial Island",
       corruption: "none",
       report_text:
@@ -41,6 +46,12 @@ worldRouter.get("/aliune-signal", async (_req, res) => {
   }
 
   return res.json({
+    hatchery: {
+      region: hatcheryRegion,
+      corruptionPercent: data.region === hatcheryRegion
+        ? (getEggLossChancePermille(data) * 100) / HATCH_CORRUPTION_ROLL_MAX
+        : null,
+    },
     condition: data.condition,
     region: data.region,
     town: data.town,

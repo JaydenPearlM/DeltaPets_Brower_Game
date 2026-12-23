@@ -3,6 +3,12 @@
 // Main pet creation / hatchery / active pet routes
 // ========================================
 
+import {
+  type AliuneHatchSignal,
+  getEggLossChancePermille,
+  HATCH_CORRUPTION_ROLL_MAX,
+} from "../../shared/pets/eggCorruption";
+export { getEggLossChancePermille } from "../../shared/pets/eggCorruption";
 import { Router, Response } from "express";
 import { requireUser, type AuthedRequest } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validateRequest";
@@ -37,7 +43,6 @@ import {
 } from "./starters";
 
 import {
-  findNonStarterSpeciesByEggName,
   findNonStarterSpeciesById,
 } from "../../shared/pets/species/all-species";
 import { KITHNA_RARITY_RULES } from "../../shared/pets/species/kithna-species";
@@ -84,6 +89,7 @@ type HatchBaseRow = {
 };
 
 export type EggRow = {
+  egg_iv?: ReturnType<typeof rollIV> | null;
   id: string;
   user_id: string;
   name: string;
@@ -136,17 +142,6 @@ type PetLocationUpdatePayload = {
   is_active: boolean;
 };
 
-type AliuneHatchSignal = {
-  condition: string | null;
-  corruption: string | null;
-};
-
-const HATCH_CORRUPTION_ROLL_MAX = 1000;
-const LOW_CORRUPTION_EGG_LOSS_CHANCE = 20; // 2%
-const RISING_CORRUPTION_EGG_LOSS_CHANCE = 50; // 5%
-const HIGH_CORRUPTION_EGG_LOSS_CHANCE = 120; // 12%
-const TOO_HIGH_CORRUPTION_EGG_LOSS_CHANCE = 250; // 25%
-
 export function isMysteryEggProtected(egg: EggRow): boolean {
   const eggName = String(egg.name ?? "").toLowerCase();
 
@@ -194,33 +189,6 @@ export async function fetchCurrentAliuneHatchSignal(
     condition: data?.condition ?? "stable",
     corruption: data?.corruption ?? "none",
   };
-}
-
-export function getEggLossChancePermille(signal: AliuneHatchSignal): number {
-  const condition = String(signal.condition ?? "stable").toLowerCase();
-  const corruption = String(signal.corruption ?? "none").toLowerCase();
-
-  const riskyCondition = condition === "unstable" || condition === "unbalanced";
-
-  if (!riskyCondition) return 0;
-
-  if (corruption === "low") {
-    return LOW_CORRUPTION_EGG_LOSS_CHANCE;
-  }
-
-  if (corruption === "rising") {
-    return RISING_CORRUPTION_EGG_LOSS_CHANCE;
-  }
-
-  if (corruption === "high") {
-    return HIGH_CORRUPTION_EGG_LOSS_CHANCE;
-  }
-
-  if (corruption === "too high" || corruption === "too_high") {
-    return TOO_HIGH_CORRUPTION_EGG_LOSS_CHANCE;
-  }
-
-  return 0;
 }
 
 async function hydrateHatchedPassiveTrait(pet: Record<string, any>) {
@@ -471,6 +439,8 @@ petsRouter.post(
       });
 
       const fullInsertPayload = {
+        acquisition_method: "starter",
+        egg_iv: rollIV(HATCH_ALLOCATION_POINTS),
         user_id: userId,
         name: "Prismatic Egg",
         species: starter.speciesId,
@@ -584,6 +554,8 @@ petsRouter.post(
         {
           p_user_id: userId,
           p_egg: {
+            acquisition_method: "rescue",
+            egg_iv: rollIV(HATCH_ALLOCATION_POINTS),
             name: starter.eggName,
             species: starter.speciesId,
             line: starter.line,
@@ -901,7 +873,15 @@ petsRouter.post(
       }
 
       const typedEgg = egg as EggRow;
+      if (!typedEgg.species) {
+        return res.status(409).json({ error: "This egg needs its original species verified before hatching." });
+      }
       const isVeluneEgg = typedEgg.species === VELUNE.id;
+      const starter = STARTERS.find((s) => s.speciesId === typedEgg.species) ?? null;
+      const kithnaSpecies = findNonStarterSpeciesById(typedEgg.species);
+      if (!isVeluneEgg && (!typedEgg.line || (starter?.line ?? kithnaSpecies?.line) !== typedEgg.line)) {
+        return res.status(409).json({ error: "This egg's species and element need verification." });
+      }
 
       const aliuneSignal = await fetchCurrentAliuneHatchSignal(nowIso);
       const eggLossChance =
@@ -961,13 +941,6 @@ petsRouter.post(
         });
       }
 
-      const starter = typedEgg.species
-        ? (STARTERS.find((s) => s.speciesId === typedEgg.species) ?? null)
-        : (STARTERS.find((s) => s.line === typedEgg.line) ?? null);
-
-      const kithnaSpecies =
-        findNonStarterSpeciesById(typedEgg.species) ??
-        findNonStarterSpeciesByEggName(typedEgg.name);
       const legendarySpecies = isVeluneEgg ? VELUNE : null;
 
       const hatchlingName =
@@ -1009,7 +982,7 @@ petsRouter.post(
         return res.status(500).json({ error: "Invalid egg species or line" });
       }
 
-      const iv = rollIV(hatchAllocationPoints);
+      const iv = typedEgg.egg_iv ?? rollIV(hatchAllocationPoints);
 
       if (sumStats(iv) !== hatchAllocationPoints) {
         logger.error("[hatch] invalid hatch allocation total", {
@@ -1067,7 +1040,6 @@ petsRouter.post(
       });
 
       const hatchTimeAlignment = typedEgg.hatch_time_alignment ?? null;
-      const growthWeakStatForRpc = weakness ?? "";
       const hatchTimeAlignmentForRpc = hatchTimeAlignment ?? "";
 
       const { data: hatchResult, error: hatchError } = await supabaseAdmin.rpc(
@@ -1087,10 +1059,11 @@ petsRouter.post(
           p_hatchling_name: hatchlingName,
           p_description: description,
           p_growth_strong_stats: strengths,
-          p_growth_weak_stat: growthWeakStatForRpc,
+          p_growth_weak_stat: weakness,
           p_hatch_time_alignment: hatchTimeAlignmentForRpc,
           p_line: hatchLine,
           p_hatch_context: {
+            species: hatchSpeciesId,
             base_stats: hatchBaseStats,
             passive_trait_id: passiveTraitId,
             passive_trait_key: passiveTraitKey,
@@ -1149,10 +1122,10 @@ petsRouter.post(
       try {
         hatchedPetForClient = await hydrateHatchedPassiveTrait({
           ...hatched,
-          name: hatchlingName,
+          name: hatched.name ?? hatchlingName,
           location: finalLocation,
           is_active: finalIsActive,
-          description,
+          description: hatched.stage === "pre_hatchling" ? null : description,
           passive_trait_id: passiveTraitId,
           passive_trait_key: passiveTraitKey,
         });
@@ -1173,7 +1146,7 @@ petsRouter.post(
         post_hatch_destination: postHatchDestination,
         storage_result: storageResult,
         is_mystery_starter_hatch: Boolean(starter),
-        starter_species_id: starter?.speciesId ?? null,
+        starter_species_id: hatched.stage === "pre_hatchling" ? null : starter?.speciesId ?? null,
         mythical_legendary: Boolean(legendarySpecies),
         trainer_level: trainerLevel,
         required_trainer_level: legendarySpecies?.requiredTrainerLevel ?? null,
