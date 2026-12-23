@@ -115,17 +115,10 @@ export function findStarterByName(name: string): StarterDefinition | undefined {
 // Validates that any incoming string is a known elemental line, including
 // null_element (Voidborne). Used for input normalization — accepts all 9 lines.
 function isSharedElementLine(value: string): value is SharedElementLine {
-  return [
-    "null_element",
-    "water",
-    "fire",
-    "earth",
-    "air",
-    "ice",
-    "storm",
-    "light",
-    "shadow",
-  ].includes(value);
+  return (
+    value === "null_element" ||
+    RANDOM_STARTER_LINES.some((line) => line === value)
+  );
 }
 
 // The pool used for random starter selection. Intentionally excludes

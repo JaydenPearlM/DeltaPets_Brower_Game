@@ -1,12 +1,5 @@
-type StatKey = "hp" | "atk" | "def" | "spd" | "magi" | "mana";
-
-type PetStage =
-  | "egg"
-  | "hatchling"
-  | "lowform"
-  | "highform"
-  | "legion"
-  | "mythical_legendary";
+import type { GrowthStatKey as StatKey } from "../../pets/growthTraits";
+import type { PetStage } from "../../shared/types/petStages";
 
 type PetStats = {
   hp: number;

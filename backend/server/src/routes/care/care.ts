@@ -8,11 +8,15 @@ import { requireUser, type AuthedRequest } from "../../middleware/auth";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { fetchTotalPoints } from "../routePets/petsStats";
 import { fetchActivePet } from "../routePets/petsRepo";
-import { applyCareDecay } from "../../shared/pets/care/CareDecay";
+import {
+  applyCareDecay,
+  RUNAWAY_THRESHOLD_HOURS,
+} from "../../shared/pets/care/CareDecay";
 import { isNeglected } from "../../shared/pets/care/stageCare";
 import { findCharacterProfileBySpeciesId } from "../../shared/pets/characterProfiles/characterRegistry";
 import {
   normalizePetForClient,
+  hydratePassiveTrait,
   updatePetCareStats,
 } from "../../lib/petCareHelpers";
 
@@ -110,13 +114,18 @@ function petNeedsRunawayLock(pet: Record<string, any>) {
   const happy = wholeCare(pet.happy, 50);
   const neglectHours = wholeStat(pet.neglect_hours, 0, 0);
 
-  return isNeglected(pet.stage, hunger, clean, happy) && neglectHours >= 72;
+  return isNeglected(pet.stage, hunger, clean, happy) &&
+    neglectHours >= RUNAWAY_THRESHOLD_HOURS;
 }
 
-async function markPetAsRunaway(pet: Record<string, any>) {
+async function markPetAsRunaway(
+  userId: string,
+  pet: Record<string, any>,
+  expected?: Record<string, unknown>,
+) {
   const timestamp = new Date().toISOString();
 
-  await updatePetCareStats(String(pet.id), {
+  await updatePetCareStats(userId, String(pet.id), {
     hunger: 0,
     clean: 0,
     happy: 0,
@@ -126,27 +135,11 @@ async function markPetAsRunaway(pet: Record<string, any>) {
     neglect_hours: Math.max(12, wholeStat(pet.neglect_hours, 12, 0)),
     ran_away: true,
     runaway_at: pet.runaway_at ?? timestamp,
-    last_care_update: timestamp,
     last_care_decay_at: timestamp,
-  });
+  }, expected);
 
-  const { error: activeError } = await supabaseAdmin
-    .from("pets")
-    .update({ is_active: false })
-    .eq("id", pet.id);
-
-  if (activeError) throw activeError;
-
-  const { error: partyError } = await supabaseAdmin
-    .from("party_slots")
-    .delete()
-    .eq("pet_id", pet.id);
-
-  if (partyError) throw partyError;
-
-  const userId = String(pet.user_id ?? "");
-
-  if (!userId) return;
+  // updatePetCareStats already deactivates the runaway
+  // Kith and removes its party membership.
 
   const { data: remainingSlots, error: remainingSlotsError } =
     await supabaseAdmin
@@ -163,13 +156,16 @@ async function markPetAsRunaway(pet: Record<string, any>) {
 
     if (Number(slot.slot_index) === targetSlotIndex) continue;
 
-    const { error: compactSlotError } = await supabaseAdmin
+    const { data: compactedSlot, error: compactSlotError } = await supabaseAdmin
       .from("party_slots")
       .update({ slot_index: targetSlotIndex })
       .eq("user_id", userId)
-      .eq("pet_id", slot.pet_id);
+      .eq("pet_id", slot.pet_id)
+      .select("pet_id")
+      .maybeSingle();
 
     if (compactSlotError) throw compactSlotError;
+    if (!compactedSlot) throw new Error("Party changed during care refresh. Please retry.");
 
     slot.slot_index = targetSlotIndex;
   }
@@ -203,13 +199,16 @@ async function markPetAsRunaway(pet: Record<string, any>) {
 
   if (!nextPetId) return;
 
-  const { error: activateError } = await supabaseAdmin
+  const { data: activatedPet, error: activateError } = await supabaseAdmin
     .from("pets")
     .update({ is_active: true, location: "active" })
     .eq("id", nextPetId)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .select("id")
+    .maybeSingle();
 
   if (activateError) throw activateError;
+  if (!activatedPet) throw new Error("Pet changed during care refresh. Please retry.");
 }
 
 async function hydrateMutationTraits(pet: Record<string, any>) {
@@ -249,36 +248,6 @@ async function hydrateMutationTraits(pet: Record<string, any>) {
   };
 }
 
-async function hydratePassiveTrait(pet: Record<string, any>) {
-  if (!pet?.passive_trait_id && !pet?.passive_trait_key) return pet;
-
-  let query = supabaseAdmin
-    .from("passive_traits")
-    .select("id,key,name,rarity,description,effect_summary,effects,stat_key")
-    .eq("is_active", true);
-
-  if (pet.passive_trait_id) {
-    query = query.eq("id", pet.passive_trait_id);
-  } else {
-    query = query.eq("key", pet.passive_trait_key);
-  }
-
-  const { data, error } = await query.maybeSingle();
-
-  if (error || !data) return pet;
-
-  return {
-    ...pet,
-    passive_trait_id: data.id,
-    passive_trait_key: data.key,
-    passive_trait_name: data.name,
-    passive_trait_rarity: data.rarity,
-    passive_trait_description: data.description,
-    passive_trait_effect_summary: data.effect_summary,
-    passive_trait_effects: data.effects,
-    passive_trait_stat_key: data.stat_key,
-  };
-}
 careRouter.get("/spotlight", async (_req, res) => {
   try {
     // Rotate only among active, hatched Kith that are still on a Main Team.
@@ -440,7 +409,7 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
 
     if (slotError) {
       logger.error("[care/current] failed to load party slots", slotError);
-      return res.status(500).json({ error: slotError.message });
+      return res.status(500).json({ error: "Failed to load party slots." });
     }
 
     const normalizedSlots = (slotRows ?? [])
@@ -464,11 +433,12 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
       const { data: teamPets, error: teamError } = await supabaseAdmin
         .from("pets")
         .select("*")
+        .eq("user_id", userId)
         .in("id", teamPetIds);
 
       if (teamError) {
         logger.error("[care/current] failed to load team pets", teamError);
-        return res.status(500).json({ error: teamError.message });
+        return res.status(500).json({ error: "Failed to load pet team." });
       }
 
       const personalityIds = Array.from(
@@ -496,7 +466,7 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
             "[care/current] failed to load team personalities",
             personalityError,
           );
-          return res.status(500).json({ error: personalityError.message });
+          return res.status(500).json({ error: "Failed to load pet personalities." });
         }
 
         personalityMap = new Map(
@@ -635,6 +605,7 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
     }
 
     const careChanged =
+      activePetResult.pet?.last_care_decay_at == null ||
       safeNum(hydratedPet.hunger) !== safeNum(activePetResolved.hunger) ||
       safeNum(hydratedPet.clean) !== safeNum(activePetResolved.clean) ||
       safeNum(hydratedPet.happy) !== safeNum(activePetResolved.happy) ||
@@ -649,8 +620,16 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
       String(hydratedPet.last_care_decay_at ?? "") !==
         String(activePetResolved.last_care_decay_at ?? "");
 
+    if (
+      hydratedPet?.id &&
+      (Boolean(hydratedPet.ran_away) || petNeedsRunawayLock(hydratedPet))
+    ) {
+      await markPetAsRunaway(userId, hydratedPet, activePetResult.pet);
+      return res.json(await buildNoPetCareResponse(userId, team));
+    }
+
     if (careChanged && hydratedPet?.id) {
-      await updatePetCareStats(hydratedPet.id, {
+      await updatePetCareStats(userId, hydratedPet.id, {
         hunger: safeNum(hydratedPet.hunger),
         clean: safeNum(hydratedPet.clean),
         happy: safeNum(hydratedPet.happy),
@@ -660,8 +639,6 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
         neglect_hours: safeNum(hydratedPet.neglect_hours),
         ran_away: Boolean(hydratedPet.ran_away),
         runaway_at: hydratedPet.runaway_at ?? null,
-        last_care_update:
-          hydratedPet.last_care_update ?? new Date().toISOString(),
         last_care_decay_at:
           hydratedPet.last_care_decay_at ?? new Date().toISOString(),
       }, activePetResult.pet);
@@ -681,14 +658,6 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
     }
 
     if (!activePetResolved?.id) {
-      return res.json(await buildNoPetCareResponse(userId, team));
-    }
-
-    if (
-      Boolean(activePetResolved.ran_away) ||
-      petNeedsRunawayLock(activePetResolved)
-    ) {
-      await markPetAsRunaway(activePetResolved);
       return res.json(await buildNoPetCareResponse(userId, team));
     }
 
@@ -803,8 +772,7 @@ careRouter.get("/current", requireUser, async (req: AuthedRequest, res) => {
     logger.error("[care/current] failed", error);
 
     return res.status(500).json({
-      error:
-        error instanceof Error ? error.message : "Failed to load pet page.",
+      error: "Failed to load pet page.",
     });
   }
 });
@@ -827,7 +795,7 @@ careRouter.post(
         return res.status(404).json({ error: "No active pet found" });
       }
 
-      await markPetAsRunaway({
+      await markPetAsRunaway(userId, {
         ...pet,
         neglect_hours: 999,
       });
@@ -836,6 +804,7 @@ careRouter.post(
         .from("pets")
         .select("*")
         .eq("id", pet.id)
+        .eq("user_id", userId)
         .maybeSingle();
 
       if (error) {
@@ -851,8 +820,7 @@ careRouter.post(
       logger.error("[care/dev/runaway] failed", error);
 
       return res.status(500).json({
-        error:
-          error instanceof Error ? error.message : "Failed to force runaway.",
+        error: "Failed to force runaway.",
       });
     }
   },
@@ -873,7 +841,7 @@ careRouter.post(
 
       const timestamp = new Date().toISOString();
 
-      await updatePetCareStats(pet.id, {
+      await updatePetCareStats(userId, pet.id, {
         hunger: 50,
         clean: 50,
         happy: 50,
@@ -883,7 +851,6 @@ careRouter.post(
         neglect_hours: 0,
         ran_away: false,
         runaway_at: null,
-        last_care_update: timestamp,
         last_care_decay_at: timestamp,
       });
 
@@ -891,6 +858,7 @@ careRouter.post(
         .from("pets")
         .select("*")
         .eq("id", pet.id)
+        .eq("user_id", userId)
         .maybeSingle();
 
       if (error) {
@@ -906,8 +874,7 @@ careRouter.post(
       logger.error("[care/dev/reset] failed", error);
 
       return res.status(500).json({
-        error:
-          error instanceof Error ? error.message : "Failed to reset pet care.",
+        error: "Failed to reset pet care.",
       });
     }
   },
@@ -930,7 +897,7 @@ careRouter.post("/place", requireUser, async (req: AuthedRequest, res) => {
       .maybeSingle();
 
     if (ownedPetError) {
-      return res.status(500).json({ error: ownedPetError.message });
+      return res.status(500).json({ error: "Failed to verify pet ownership." });
     }
 
     if (!ownedPet?.id) {
@@ -958,8 +925,7 @@ careRouter.post("/place", requireUser, async (req: AuthedRequest, res) => {
     return res.json({ success: true, petId });
   } catch (error) {
     return res.status(500).json({
-      error:
-        error instanceof Error ? error.message : "Failed to place active pet.",
+      error: "Failed to place active pet.",
     });
   }
 });

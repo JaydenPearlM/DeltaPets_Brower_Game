@@ -3,26 +3,16 @@
 // Core route-level pet types
 // ========================================
 
-export type ElementalLine =
-  | "null_element"
-  | "water"
-  | "fire"
-  | "earth"
-  | "air"
-  | "ice"
-  | "storm"
-  | "light"
-  | "shadow";
+import type {
+  SharedElementLine,
+  WorldTimeState as SharedWorldTimeState,
+} from "../../shared/pets/species/starter-species";
+
+export type ElementalLine = SharedElementLine;
 
 export type PetGender = "male" | "female" | "null_gender";
 
-export type WorldTimeState = "day" | "night";
-
-export type EnsureEggBody = {
-  line?: string;
-  worldTime?: WorldTimeState | null;
-  personalityKey?: string | null;
-};
+export type WorldTimeState = SharedWorldTimeState;
 
 export const BASIC_EGG_HATCH_MINUTES = 2;
 export const HATCH_ALLOCATION_POINTS = 7;
@@ -35,14 +25,4 @@ export type BaseStatsTemplate = {
   spd: number;
   mana: number;
   base_total: number;
-};
-
-export type Starter = {
-  speciesId: string;
-  eggName: string;
-  hatchlingName: string;
-  line: ElementalLine;
-  baseStats: BaseStatsTemplate;
-  variant?: "good" | "bad" | null;
-  preferredTime?: WorldTimeState | null;
 };

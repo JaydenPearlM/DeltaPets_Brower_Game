@@ -41,7 +41,7 @@ function getPassiveTraitHatchBonus(rarity: string | null): number {
   return 0;
 }
 
-async function rollEggPassiveTrait(): Promise<PassiveTraitRoll | null> {
+export async function rollEggPassiveTrait(): Promise<PassiveTraitRoll | null> {
   const { data, error } = await supabaseAdmin
     .from("passive_traits")
     .select("id,key,rarity")

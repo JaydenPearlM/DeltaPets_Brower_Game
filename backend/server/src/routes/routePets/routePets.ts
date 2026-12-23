@@ -18,7 +18,6 @@ import { applyCareDecay } from "../../shared/pets/care/CareDecay";
 import { generatePetDescription } from "./petDescription";
 import {
   fetchActivePet,
-  fetchHatcheryEgg,
   fetchHatcherySlotGroups,
 } from "./petsRepo";
 import {
@@ -26,7 +25,8 @@ import {
   sanitizeGrowthStrongStats,
   sanitizeGrowthWeakStat,
 } from "../../pets/growthTraits";
-import { rollPersonality, getAllPersonalities } from "../../pets/personalities";
+import { rollEggPassiveTrait } from "../../shared/pets/eggQualityRoll";
+import { rollPersonality } from "../../pets/personalities";
 import { logger } from "../../lib/logger";
 import { rescueGate } from "../../lib/rescueGate";
 import {
@@ -62,13 +62,12 @@ import {
 import {
   elementMapForLine,
   hatchPayload,
-  msUntil,
   rollGender,
-  sumBase5,
 } from "./petsUtils";
 
 import {
   normalizePetForClient,
+  hydratePassiveTrait,
   updatePetCareStats,
 } from "../../lib/petCareHelpers";
 
@@ -76,17 +75,6 @@ import { findCharacterProfileBySpeciesId } from "../../shared/pets/characterProf
 
 import { ensureEggSchema } from "../../lib/validation";
 import { randomInt as cryptoRandomInt } from "node:crypto";
-
-type HatchBaseRow = {
-  pet_id: string;
-  base_hp: number;
-  base_atk: number;
-  base_magi: number;
-  base_def: number;
-  base_spd: number;
-  base_mana: number;
-  base_total: number;
-};
 
 export type EggRow = {
   egg_iv?: ReturnType<typeof rollIV> | null;
@@ -124,22 +112,6 @@ type PetInsertPayload = {
   growth_strong_stats?: string[] | null;
   mutation_capacity?: number;
   growth_weak_stat?: string | null;
-};
-
-type HatchAllocationPayload = {
-  pet_id: string;
-  level: number;
-  hp: number;
-  atk: number;
-  def: number;
-  spd: number;
-  magi: number;
-  mana: number;
-};
-
-type PetLocationUpdatePayload = {
-  location: string;
-  is_active: boolean;
 };
 
 export function isMysteryEggProtected(egg: EggRow): boolean {
@@ -191,47 +163,33 @@ export async function fetchCurrentAliuneHatchSignal(
   };
 }
 
-async function hydrateHatchedPassiveTrait(pet: Record<string, any>) {
-  if (!pet?.passive_trait_id && !pet?.passive_trait_key) return pet;
-
-  let query = supabaseAdmin
-    .from("passive_traits")
-    .select("id,key,name,rarity,description,effect_summary,effects,stat_key")
-    .eq("is_active", true);
-
-  if (pet.passive_trait_id) {
-    query = query.eq("id", pet.passive_trait_id);
-  } else {
-    query = query.eq("key", pet.passive_trait_key);
-  }
-
-  const { data, error } = await query.maybeSingle();
-
-  if (error || !data) return pet;
-
-  return {
-    ...pet,
-    passive_trait_id: data.id,
-    passive_trait_key: data.key,
-    passive_trait_name: data.name,
-    passive_trait_rarity: data.rarity,
-    passive_trait_description: data.description,
-    passive_trait_effect_summary: data.effect_summary,
-    passive_trait_effects: data.effects,
-    passive_trait_stat_key: data.stat_key,
-  };
-}
-
 export async function rollPassiveTrait() {
-  const { data, error } = await supabaseAdmin
-    .from("passive_traits")
-    .select("id,key")
-    .eq("is_active", true);
-
-  if (error || !data?.length) return null;
-
-  return data[cryptoRandomInt(0, data.length)];
+  const trait = await rollEggPassiveTrait();
+  return trait ? { id: trait.id, key: trait.key } : null;
 }
+
+const eggStorageMessages = new Set([
+  "Pet not found.",
+  "Runaway pets cannot be moved or activated.",
+  "That egg is not in the expected location.",
+  "Only one egg can be in the incubator at a time.",
+  "No open hatchery slot is available right now.",
+  "Hatchery slot is no longer available.",
+  "Storage is full. Max 50 stored creatures.",
+  "Egg storage is full. Max 20 stored eggs.",
+  "Pet storage is full. Max 30 stored pets.",
+]);
+
+const rescueEggMessages = new Set([
+  "You already have a rescue egg waiting to hatch.",
+  "You still have a Delta. The rescue egg is only for when every Delta has run away.",
+  "No open hatchery slot is available for a rescue egg.",
+]);
+
+const hatchValidationMessages = new Set([
+  "Egg not found or already hatched",
+  "Egg is not ready to hatch",
+]);
 
 export const petsRouter = Router();
 
@@ -272,7 +230,7 @@ petsRouter.patch(
         .maybeSingle();
 
       if (error) {
-        return res.status(500).json({ error: error.message });
+        throw error;
       }
 
       if (!data) {
@@ -286,8 +244,9 @@ petsRouter.patch(
         pet: data,
       });
     } catch (err: any) {
+      logger.error("[pets] nickname update failed", err);
       return res.status(500).json({
-        error: err?.message ?? "Failed to save nickname.",
+        error: "Failed to save nickname.",
       });
     }
   },
@@ -319,11 +278,12 @@ petsRouter.get(
       }
 
       const normalizedPet = normalizePetForClient(pet);
-      const hydratedPet = await hydrateHatchedPassiveTrait(
+      const hydratedPet = await hydratePassiveTrait(
         normalizePetForClient(applyCareDecay(normalizedPet)),
       );
 
       const careChanged =
+        pet.last_care_decay_at == null ||
         hydratedPet.hunger !== normalizedPet.hunger ||
         hydratedPet.clean !== normalizedPet.clean ||
         hydratedPet.happy !== normalizedPet.happy ||
@@ -336,6 +296,7 @@ petsRouter.get(
 
       if (careChanged) {
         await updatePetCareStats(
+          userId,
           hydratedPet.id,
           {
             hunger: hydratedPet.hunger,
@@ -347,7 +308,6 @@ petsRouter.get(
             neglect_hours: hydratedPet.neglect_hours,
             ran_away: hydratedPet.ran_away,
             runaway_at: hydratedPet.runaway_at ?? null,
-            last_care_update: hydratedPet.last_care_update,
             last_care_decay_at: hydratedPet.last_care_decay_at,
           },
           pet,
@@ -376,7 +336,8 @@ petsRouter.get(
         cooldowns: null,
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err?.message ?? "Server error" });
+      logger.error("[pets] active pet lookup failed", err);
+      return res.status(500).json({ error: "Server error" });
     }
   },
 );
@@ -508,8 +469,7 @@ petsRouter.post(
         success: false,
         requested_line: requestedLine,
         resolved_line: null,
-        error:
-          err?.message ?? err?.details ?? err?.hint ?? "Failed to ensure egg",
+        error: "Failed to ensure egg",
       });
     }
   },
@@ -574,7 +534,9 @@ petsRouter.post(
       if (!result.success) {
         return res.status(result.status_code === 409 ? 409 : 400).json({
           success: false,
-          error: result.error,
+          error: rescueEggMessages.has(result.error)
+            ? result.error
+            : "Failed to grant rescue egg.",
         });
       }
 
@@ -596,7 +558,7 @@ petsRouter.post(
 
       return res.status(500).json({
         success: false,
-        error: err?.message ?? "Failed to grant rescue egg.",
+        error: "Failed to grant rescue egg.",
       });
     }
   }),
@@ -631,7 +593,11 @@ petsRouter.post(
       );
       if (error) {
         if (error.code === "P0001") {
-          return res.status(400).json({ error: error.message });
+          return res.status(400).json({
+            error: eggStorageMessages.has(error.message)
+              ? error.message
+              : "Failed to move egg to hatchery.",
+          });
         }
         throw error;
       }
@@ -640,7 +606,7 @@ petsRouter.post(
       logger.error("[hatchery] move egg to hatchery failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Failed to move egg to hatchery.",
+        error: "Failed to move egg to hatchery.",
       });
     }
   },
@@ -675,7 +641,11 @@ petsRouter.post(
       );
       if (error) {
         if (error.code === "P0001") {
-          return res.status(400).json({ error: error.message });
+          return res.status(400).json({
+            error: eggStorageMessages.has(error.message)
+              ? error.message
+              : "Failed to move egg to storage.",
+          });
         }
         throw error;
       }
@@ -684,7 +654,7 @@ petsRouter.post(
       logger.error("[hatchery] move egg to storage failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Failed to move egg to storage.",
+        error: "Failed to move egg to storage.",
       });
     }
   },
@@ -785,10 +755,10 @@ petsRouter.get(
       logger.error("[pets/hatchery] failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Failed to load hatchery.",
-        code: err?.code ?? null,
-        details: err?.details ?? null,
-        hint: err?.hint ?? null,
+        error: "Failed to load hatchery.",
+        code: null,
+        details: null,
+        hint: null,
       });
     }
   },
@@ -861,6 +831,12 @@ petsRouter.post(
 
       const readyMs = new Date(hatchEndsAt).getTime();
 
+      if (!Number.isFinite(readyMs)) {
+        return res.status(400).json({
+          error: "Egg has an invalid hatch timer",
+        });
+      }
+
       if (serverNowMs < readyMs) {
         const remainingMs = readyMs - serverNowMs;
 
@@ -899,7 +875,9 @@ petsRouter.post(
           { p_user_id: userId, p_egg_id: egg.id },
         );
         if (lossError) {
-          if (lossError.code === "P0001") return res.status(409).json({ error: lossError.message });
+          if (lossError.code === "P0001") {
+            return res.status(409).json({ error: "Could not confirm egg loss. Please retry." });
+          }
           throw lossError;
         }
         if (!consumed) {
@@ -1077,10 +1055,10 @@ petsRouter.post(
         logger.error("[hatch] RPC failed", hatchError);
 
         return res.status(500).json({
-          error: hatchError.message || "Failed to hatch pet",
-          code: hatchError.code ?? null,
-          details: hatchError.details ?? null,
-          hint: hatchError.hint ?? null,
+          error: "Failed to hatch pet",
+          code: null,
+          details: null,
+          hint: null,
         });
       }
 
@@ -1090,7 +1068,9 @@ petsRouter.post(
         logger.error("[hatch] RPC returned failure", result?.error_message);
 
         return res.status(409).json({
-          error: result?.error_message || "Failed to hatch pet",
+          error: hatchValidationMessages.has(result?.error_message)
+            ? result.error_message
+            : "Failed to hatch pet",
         });
       }
 
@@ -1120,7 +1100,7 @@ petsRouter.post(
 
       let hatchedPetForClient = hatched;
       try {
-        hatchedPetForClient = await hydrateHatchedPassiveTrait({
+        hatchedPetForClient = await hydratePassiveTrait({
           ...hatched,
           name: hatched.name ?? hatchlingName,
           location: finalLocation,

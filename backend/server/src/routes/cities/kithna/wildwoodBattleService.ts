@@ -7,7 +7,7 @@ import { getWildwoodDiscoveryCatalog, selectWildwoodDiscovery } from "./wildwood
 import { getKithnaEggsForTime } from "../../../shared/pets/species/kithna-species";
 import { z } from "zod";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
-import { fetchTotalPoints } from "../../routePets/petsStats";
+import { fetchTeamPoints } from "../../routePets/petsStats";
 import { authorizeSpeciesSkill } from "../../../battle/learnedSpeciesSkills";
 import {
   createBattle,
@@ -348,6 +348,10 @@ const petSchema = z.object({
   def: z.number().int().nonnegative(),
   magi: z.number().int().nonnegative(),
   spd: z.number().int().nonnegative().transform(value => Math.max(1, value)),
+  passive_trait_id: z.string().nullish(),
+  passive_trait_key: z.string().nullish(),
+  growth_strong_stats: z.array(z.string()).nullish(),
+  growth_weak_stat: z.string().nullish(),
   portrait_url: z.string().nullable().optional(),
   image_url: z.string().nullable().optional(),
   sprite_url: z.string().nullable().optional(),
@@ -399,66 +403,71 @@ async function loadTeam(userId: string): Promise<WildwoodTeamMember[]> {
       );
   }
 
-  return Promise.all(
-    ids.filter(id => !parsed.data.some(p => p.id === id && p.stage === "pre_hatchling"))
-    .map(async (id, index): Promise<WildwoodTeamMember> => {
-      const pet = parsed.data.find((entry) => entry.id === id)!;
-      const species = findPetSpeciesById(pet.species);
+  const team = ids.flatMap(id => {
+    const pet = parsed.data.find(p => p.id === id);
+    if (!pet) throw new WildwoodError("Your team has invalid slots. Check the Hatchery.");
+    return pet.stage === "pre_hatchling" ? [] : [pet];
+  });
+  const eligible = team.map(pet => {
+    const species = findPetSpeciesById(pet.species);
 
-      if (!species || pet.stage === "egg" || pet.ran_away)
-        throw new WildwoodError(
-          "Only hatched, available Kith can enter battle.",
-        );
+    if (!species || pet.stage === "egg" || pet.ran_away)
+      throw new WildwoodError(
+        "Only hatched, available Kith can enter battle.",
+      );
 
-      const element = z
-        .enum([
-          "null_element",
-          "fire",
-          "water",
-          "earth",
-          "air",
-          "ice",
-          "storm",
-          "light",
-          "shadow",
-        ])
-        .safeParse(pet.line);
+    const element = z
+      .enum([
+        "null_element",
+        "fire",
+        "water",
+        "earth",
+        "air",
+        "ice",
+        "storm",
+        "light",
+        "shadow",
+      ])
+      .safeParse(pet.line);
 
-      if (!element.success)
-        throw new WildwoodError("A team member has an unsupported element.");
+    if (!element.success)
+      throw new WildwoodError("A team member has an unsupported element.");
 
-      const points = await fetchTotalPoints(pet.id);
-      if (points?.mpMax == null)
-        throw new WildwoodError("A team member's Mana is unavailable. Check your team in the Hatchery.");
+    return { pet, species, element };
+  });
+  const pointsByPetId = await fetchTeamPoints(team);
+  return eligible.map(({ pet, species, element }, index): WildwoodTeamMember => {
+    const points = pointsByPetId.get(pet.id);
+    if (points?.mpMax == null)
+      throw new WildwoodError("A team member's Mana is unavailable. Check your team in the Hatchery.");
 
-      return {
-        id: pet.id,
-        sourcePetId: pet.id,
-        speciesId: pet.species,
-        stage: pet.stage,
-        name:
-          pet.name ||
-          ("displayName" in species
-            ? species.displayName
-            : species.evolution.hatchling),
-        side: "player",
-        row: index === 0 ? "front" : index === 3 ? "back" : "middle",
-        element: element.data,
-        level: pet.level,
-        hpMax: points.hp_display,
-        hpCur: Math.min(pet.hp_cur, points.hp_display),
-        mpMax: points.mpMax,
-        mpCur: points.mpMax,
-        atk: points.total.atk,
-        def: points.total.def,
-        magi: points.total.magi,
-        spd: points.total.spd,
-        imageUrl: pet.portrait_url || pet.image_url || pet.sprite_url || null,
-        // Same HP stat shown by /pet's Stats Chamber; not battle health.
-        displayHp: points?.total.hp ?? null,
-      };
-    }),
-  );
+    return {
+      id: pet.id,
+      sourcePetId: pet.id,
+      speciesId: pet.species,
+      stage: pet.stage,
+      name:
+        pet.name ||
+        ("displayName" in species
+          ? species.displayName
+          : species.evolution.hatchling),
+      side: "player",
+      row: index === 0 ? "front" : index === 3 ? "back" : "middle",
+      element: element.data,
+      level: pet.level,
+      hpMax: points.hp_display,
+      hpCur: Math.min(pet.hp_cur, points.hp_display),
+      mpMax: points.mpMax,
+      mpCur: points.mpMax,
+      atk: points.total.atk,
+      def: points.total.def,
+      magi: points.total.magi,
+      spd: points.total.spd,
+      imageUrl: pet.portrait_url || pet.image_url || pet.sprite_url || null,
+      // Same HP stat shown by /pet's Stats Chamber; not battle health.
+      displayHp: points?.total.hp ?? null,
+    };
+  });
 }
 
 function corruptedEnemy(): BattleParticipantInput {
@@ -478,7 +487,13 @@ function corruptedEnemy(): BattleParticipantInput {
 
   const base = species.eggBaseStats;
   const iv = rollIV();
-  const mp = maximumMp(base.mana + iv.mana)!;
+  const mp = maximumMp(base.mana + iv.mana);
+
+  if (mp === null) {
+    throw new WildwoodError(
+      "Wildwood encounter Mana is unavailable."
+    );
+  }
 
   // First slice: a normal level-one Kith roll, with corruption as encounter metadata.
   return {
@@ -567,13 +582,20 @@ export async function exploreWildwood(
 
   const event = selectProceduralEvent(0, true);
 
-  const profile = await supabaseAdmin
-    .from("profiles")
-    .select("active_title")
-    .eq("user_id", userId)
-    .maybeSingle();
+  let battleMultiplier = 1;
 
-  if (profile.error) throw profile.error;
+  if (event === "corrupted_battle") {
+    const profile = await supabaseAdmin
+      .from("profiles")
+      .select("active_title")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (profile.error) throw profile.error;
+
+    battleMultiplier =
+      profile.data?.active_title === "Alpha Pro" ? 1.05 : 1;
+  }
 
   // Version-2 XP settlement supports party encounters.
   const partyCombat = process.env.WILDWOOD_PARTY_COMBAT_ENABLED !== "false";
@@ -594,7 +616,7 @@ export async function exploreWildwood(
       ? createBattle(
           randomUUID(),
           [...players, corruptedEnemy()],
-          profile.data?.active_title === "Alpha Pro" ? 1.05 : 1,
+          battleMultiplier,
           30,
           reserves,
         )

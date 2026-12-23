@@ -5,7 +5,6 @@ import { requireUser, type AuthedRequest } from "../../../middleware/auth";
 
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 import { logger } from "../../../lib/logger";
-import { getWildwoodState } from "./wildwoodState";
 import { discardPendingWildwoodEgg } from "./kithnaEncounter";
 
 export const wildwoodTreasureRouter = Router();
@@ -31,16 +30,24 @@ type TreasureItem = {
 wildwoodTreasureRouter.get("/", async (req: AuthedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
-    const state = await getWildwoodState(userId);
+    const { data: expedition, error: expeditionError } =
+      await supabaseAdmin
+        .from("wildwood_expeditions")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("status", "active")
+        .maybeSingle();
 
-    if (!state.expedition) {
+    if (expeditionError) throw expeditionError;
+
+    if (!expedition) {
       return res.json({ items: [], eggs: [] });
     }
 
     const rooms = await supabaseAdmin
       .from("wildwood_rooms")
       .select("id, event_payload")
-      .eq("expedition_id", state.expedition.id);
+      .eq("expedition_id", expedition.id);
 
     if (rooms.error) throw rooms.error;
 

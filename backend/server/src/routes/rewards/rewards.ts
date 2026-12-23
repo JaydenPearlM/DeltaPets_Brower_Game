@@ -21,14 +21,8 @@ type Reward =
   | { kind: "xp"; amount: number; label: string }
   | { kind: "ribbon"; label: string };
 
-type WeeklyReward =
-  | { kind: "dots"; amount: number; label: string }
-  | { kind: "item"; slug: string; qty: number; label: string }
-  | { kind: "xp"; amount: number; label: string }
-  | { kind: "ribbon"; label: string };
-
 /** Daily rewards, mapped by streak dayIndex 0..6. */
-const WEEKLY_REWARDS: readonly WeeklyReward[] = [
+const WEEKLY_REWARDS: readonly Reward[] = [
   { kind: "dots", amount: 300, label: "300 Dots" },
   { kind: "dots", amount: 200, label: "200 Dots" },
   {
@@ -62,38 +56,8 @@ function daysBetweenUTC(a: Date, b: Date): number {
 /** ---- Reward selection --------------------------------------------------- */
 
 function rewardForStreak(nextStreak: number): Reward {
-  const dayIndex = (nextStreak - 1) % 7;
-  const reward = WEEKLY_REWARDS[dayIndex];
-
-  if (reward.kind === "dots") {
-    return {
-      kind: "dots",
-      amount: reward.amount,
-      label: reward.label,
-    };
-  }
-
-  if (reward.kind === "item") {
-    return {
-      kind: "item",
-      slug: reward.slug,
-      qty: reward.qty,
-      label: reward.label,
-    };
-  }
-
-  if (reward.kind === "xp") {
-    return {
-      kind: "xp",
-      amount: reward.amount,
-      label: reward.label,
-    };
-  }
-
-  return {
-    kind: "ribbon",
-    label: reward.label,
-  };
+  const dayIndex = (nextStreak - 1) % WEEKLY_REWARDS.length;
+  return { ...WEEKLY_REWARDS[dayIndex] };
 }
 
 /** ---- Routes ------------------------------------------------------------- */
@@ -108,11 +72,11 @@ rewardsRouter.get(
 
       const { data: row, error } = await supabaseAdmin
         .from("daily_login_rewards")
-        .select("id, streak, last_claimed_at, potato_received")
+        .select("streak, last_claimed_at")
         .eq("id", user_id)
         .maybeSingle();
 
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) return res.status(500).json({ error: "Failed to load daily reward status." });
 
       const streak = row?.streak ?? 0;
       const last = row?.last_claimed_at ? new Date(row.last_claimed_at) : null;
@@ -127,7 +91,7 @@ rewardsRouter.get(
 
       const baseStreak = resetIfClaiming ? 0 : streak;
       const nextStreak = baseStreak + 1;
-      const nextDayIndex = (nextStreak - 1) % 7;
+      const nextDayIndex = (nextStreak - 1) % WEEKLY_REWARDS.length;
 
       const preview = rewardForStreak(nextStreak);
 

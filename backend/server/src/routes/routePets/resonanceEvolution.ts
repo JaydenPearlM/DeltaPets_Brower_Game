@@ -171,7 +171,9 @@ resonanceEvolutionRouter.post(
       const ready = await supabaseAdmin.rpc("kith_progression_readiness");
       if (ready.error || ready.data !== 2) return res.status(503).json({ error: "Evolution is awaiting the approved progression database update." });
       const userId = req.user!.id;
-      const petId = String(req.params.petId ?? "").trim();
+      const id = z.string().uuid().safeParse(req.params.petId);
+      if (!id.success) return res.status(400).json({ error: "Invalid Kith ID." });
+      const petId = id.data;
       const parsed = evolutionRequestSchema.safeParse(req.body);
 
       if (!parsed.success) {
@@ -184,7 +186,7 @@ resonanceEvolutionRouter.post(
 
       const { data: pet, error: petError } = await supabaseAdmin
         .from("pets")
-        .select("id, user_id, name, species, line, stage, level, hp_cur, hp_max, xp, ran_away")
+        .select("id, species, line, stage, level, hp_cur, ran_away")
         .eq("id", petId)
         .eq("user_id", userId)
         .maybeSingle();

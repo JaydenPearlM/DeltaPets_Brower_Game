@@ -20,28 +20,15 @@ export type WildwoodEventKind = "flavor" | "quest_clue" | "corrupted_battle";
 
 export async function getWildwoodState(userId: string) {
   const [
-    { data: quest, error: questError },
-    { data: foodQuest, error: foodQuestError },
+    { data: quests, error: questError },
     { data: expedition, error: runError },
     { data: trainerProgression, error: trainerProgressionError },
   ] = await Promise.all([
     supabaseAdmin
       .from("player_quests")
-      .select(
-        "quest_key, status, progress, target, accepted_at, completed_at, reward_claimed_at",
-      )
+      .select("quest_key, status, progress, target")
       .eq("user_id", userId)
-      .eq("quest_key", SOMETHINGS_AFOOT_KEY)
-      .maybeSingle(),
-
-    supabaseAdmin
-      .from("player_quests")
-      .select(
-        "quest_key, status, progress, target, accepted_at, completed_at, reward_claimed_at",
-      )
-      .eq("user_id", userId)
-      .eq("quest_key", ASSANTI_FOOD_QUEST_KEY)
-      .maybeSingle(),
+      .in("quest_key", [SOMETHINGS_AFOOT_KEY, ASSANTI_FOOD_QUEST_KEY]),
 
     supabaseAdmin
       .from("wildwood_expeditions")
@@ -58,7 +45,13 @@ export async function getWildwoodState(userId: string) {
   ]);
 
   if (questError) throw questError;
-  if (foodQuestError) throw foodQuestError;
+  const getQuest = (key: string) => {
+    const matches = quests?.filter(row => row.quest_key === key) ?? [];
+    if (matches.length > 1) throw new Error("Duplicate Wildwood quest state.");
+    return matches[0];
+  };
+  const quest = getQuest(SOMETHINGS_AFOOT_KEY);
+  const foodQuest = getQuest(ASSANTI_FOOD_QUEST_KEY);
   if (runError) throw runError;
   if (trainerProgressionError) throw trainerProgressionError;
 

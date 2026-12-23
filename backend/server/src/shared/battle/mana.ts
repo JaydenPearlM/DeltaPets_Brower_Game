@@ -11,7 +11,16 @@ export function maximumMp(savedMana: unknown, passiveMana: unknown = 0): number 
 /** Older battle snapshots have no MP. Never infer a refill when recovering them. */
 export type BattleMp = { mpMax?: number; mpCur?: number };
 
-export function hasBattleMp(mp: BattleMp): mp is { mpMax: number; mpCur: number } {
-  return Number.isSafeInteger(mp.mpMax) && Number.isSafeInteger(mp.mpCur)
-    && mp.mpMax! >= 0 && mp.mpCur! >= 0 && mp.mpCur! <= mp.mpMax!;
+export function hasBattleMp(
+  mp: BattleMp,
+): mp is { mpMax: number; mpCur: number } {
+  const { mpMax, mpCur } = mp;
+
+  return typeof mpMax === "number"
+    && typeof mpCur === "number"
+    && Number.isSafeInteger(mpMax)
+    && Number.isSafeInteger(mpCur)
+    && mpMax >= 0
+    && mpCur >= 0
+    && mpCur <= mpMax;
 }

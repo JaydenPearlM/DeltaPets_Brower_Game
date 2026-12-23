@@ -21,7 +21,6 @@ type PetStatsRow = {
 
 /** Shape of an allocation row */
 type AllocRow = {
-  level: number;
   hp: number;
   atk: number;
   magi: number;
@@ -34,14 +33,17 @@ type AllocRow = {
 export async function fetchBaseStatsMapped(petId: string) {
   const { data, error } = await supabaseAdmin
     .from("pet_stats")
-    .select("*")
+    .select("pet_id, base_hp, base_atk, base_magi, base_def, base_spd, base_mana, base_total")
     .eq("pet_id", petId)
     .maybeSingle();
 
   if (error) throw error;
   if (!data) return null;
 
-  const row = data as PetStatsRow;
+  return mapBase(data);
+}
+
+function mapBase(row: PetStatsRow) {
 
   return {
     pet_id: row.pet_id,
@@ -75,7 +77,6 @@ export async function insertBaseStats(petId: string, s: BaseStatsTemplate) {
 }
 
 /**
-/**
  * IMPORTANT:
  * Level 1 allocation = your IV roll (7 points).
  * So we MUST include level >= 1, not just > 1.
@@ -83,13 +84,16 @@ export async function insertBaseStats(petId: string, s: BaseStatsTemplate) {
 export async function fetchAllocTotals(petId: string) {
   const { data, error } = await supabaseAdmin
     .from("pet_stat_allocations")
-    .select("level, hp, atk, magi, def, spd, mana")
+    .select("hp, atk, magi, def, spd, mana")
     .eq("pet_id", petId)
     .gte("level", 1);
 
   if (error) throw error;
 
-  const rows = (data ?? []) as AllocRow[];
+  return sumAllocations(data ?? []);
+}
+
+function sumAllocations(rows: AllocRow[]) {
   const totals = rows.reduce(
     (acc, r) => {
       acc.hp += r.hp ?? 0;
@@ -120,47 +124,82 @@ export async function fetchTotalPoints(petId: string) {
   if (!base) return null;
   if (petResult.error) throw petResult.error;
 
-  let passiveEffects: Record<string, unknown> = {};
-
-  if (petResult.data?.passive_trait_id || petResult.data?.passive_trait_key) {
-    let passiveTraitQuery = supabaseAdmin
-      .from("passive_traits")
-      .select("effects")
-      .eq("is_active", true);
-
-    if (petResult.data.passive_trait_id) {
-      passiveTraitQuery = passiveTraitQuery.eq(
-        "id",
-        petResult.data.passive_trait_id,
-      );
-    } else {
-      passiveTraitQuery = passiveTraitQuery.eq(
-        "key",
-        petResult.data.passive_trait_key,
-      );
-    }
-
-    const passiveTraitResult = await passiveTraitQuery.maybeSingle();
-
-    if (passiveTraitResult.error) throw passiveTraitResult.error;
-
-    if (
-      passiveTraitResult.data?.effects &&
-      typeof passiveTraitResult.data.effects === "object" &&
-      !Array.isArray(passiveTraitResult.data.effects)
-    ) {
-      passiveEffects = passiveTraitResult.data.effects as Record<
-        string,
-        unknown
-      >;
-    }
-  }
-
   const pet = petResult.data;
+  const effects = await fetchPassiveEffects(pet?.passive_trait_id, pet?.passive_trait_key);
+  return totalPoints(base, alloc, pet, effects);
+}
+
+type StatPet = {
+  id: string;
+  passive_trait_id?: string | null;
+  passive_trait_key?: string | null;
+  growth_strong_stats?: string[] | null;
+  growth_weak_stat?: string | null;
+  line: string;
+  stage: string;
+};
+
+type Effects = Record<string, unknown>;
+
+async function activeEffects(field: "id" | "key", values: string[]) {
+  const result = new Map<string, Effects>();
+  if (!values.length) return result;
+  const { data, error } = await supabaseAdmin.from("passive_traits")
+    .select("id,key,effects").eq("is_active", true).in(field, [...new Set(values)]);
+  if (error) throw error;
+  for (const row of data ?? []) {
+    const value = row[field];
+    if (result.has(value)) throw new Error("Duplicate active passive trait.");
+    const effects = row.effects;
+    result.set(value, effects && typeof effects === "object" && !Array.isArray(effects) ? effects : {});
+  }
+  return result;
+}
+
+export async function fetchPassiveEffects(id?: string | null, key?: string | null): Promise<Effects> {
+  if (id) return (await activeEffects("id", [id])).get(id) ?? {};
+  if (key) return (await activeEffects("key", [key])).get(key) ?? {};
+  return {};
+}
+
+function totalPoints(base: ReturnType<typeof mapBase>, alloc: AllocRow,
+  pet: Pick<StatPet, "growth_strong_stats" | "growth_weak_stat" | "stage" | "line"> | null,
+  passiveEffects: Effects) {
   const calculated = calculateKithStats(base, alloc,
     pet?.growth_strong_stats ?? [], pet?.growth_weak_stat || null, passiveEffects,
     pet?.stage !== "egg" && !isVoidborneLine(pet?.line));
   const { total } = calculated;
   const total_points = Object.values(total).reduce((sum, value) => sum + value, 0);
   return { base, alloc, total, total_points, hp_display: calculated.hpMax, mpMax: calculated.mpMax };
+}
+
+// The caller supplies only team members from the owner-filtered pets query.
+export async function fetchTeamPoints(pets: StatPet[]) {
+  const points = new Map<string, ReturnType<typeof totalPoints>>();
+  if (!pets.length) return points;
+  const ids = pets.map(p => p.id);
+  const [bases, allocations, byId, byKey] = await Promise.all([
+    supabaseAdmin.from("pet_stats")
+      .select("pet_id, base_hp, base_atk, base_magi, base_def, base_spd, base_mana, base_total")
+      .in("pet_id", ids),
+    supabaseAdmin.from("pet_stat_allocations")
+      .select("pet_id, hp, atk, magi, def, spd, mana", { count: "exact" })
+      .in("pet_id", ids).gte("level", 1),
+    activeEffects("id", pets.flatMap(p => p.passive_trait_id ? [p.passive_trait_id] : [])),
+    activeEffects("key", pets.flatMap(p => !p.passive_trait_id && p.passive_trait_key ? [p.passive_trait_key] : [])),
+  ]);
+  if (bases.error) throw bases.error;
+  if (allocations.error) throw allocations.error;
+  const rows = allocations.data ?? [];
+  if (allocations.count != null && allocations.count !== rows.length)
+    throw new Error("Incomplete team allocations.");
+  for (const pet of pets) {
+    const matches = (bases.data ?? []).filter(row => row.pet_id === pet.id);
+    if (matches.length > 1) throw new Error("Duplicate team base stats.");
+    if (!matches.length) continue;
+    const alloc = sumAllocations(rows.filter(row => row.pet_id === pet.id));
+    const effects = pet.passive_trait_id ? byId.get(pet.passive_trait_id) : byKey.get(pet.passive_trait_key ?? "");
+    points.set(pet.id, totalPoints(mapBase(matches[0]), alloc, pet, effects ?? {}));
+  }
+  return points;
 }

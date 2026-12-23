@@ -15,7 +15,7 @@ healthRouter.get("/health", async (_req, res, next) => {
         ok: false,
         uptime: Math.floor(process.uptime()),
         database: "down",
-        error: error.message,
+        error: "Database unavailable.",
       });
       return;
     }

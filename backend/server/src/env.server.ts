@@ -25,12 +25,41 @@ function optional(name: string, fallback?: string): string | undefined {
   return process.env[name] ?? fallback;
 }
 
+const MAX_TIMER_MS = 2_147_483_647;
+
+function numericSetting(
+  name: string,
+  fallback: number,
+  min: number,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
+  const raw = optional(name);
+
+  if (raw === undefined) return fallback;
+
+  const normalized = raw.trim();
+  const value = Number(normalized);
+
+  if (
+    !/^\d+$/.test(normalized) ||
+    !Number.isSafeInteger(value) ||
+    value < min ||
+    value > max
+  ) {
+    throw new Error(
+      `[env] Invalid ${name}: expected an integer between ${min} and ${max}.`,
+    );
+  }
+
+  return value;
+}
+
 export const env = {
   // Defaults to "production" so the server fails closed if NODE_ENV is
   // missing from the environment. A missing env var should never silently
   // enable /api/debug or other dev-only behavior in a live deploy.
   NODE_ENV: optional("NODE_ENV", "production")!,
-  PORT: Number(optional("PORT", "4000")),
+  PORT: numericSetting("PORT", 4000, 0, 65535),
   // Any non-false value fails closed; changing this requires a process restart.
   RESCUE_MAINTENANCE: !["false", "0"].includes(optional("RESCUE_MAINTENANCE", "false")!.toLowerCase()),
 
@@ -43,15 +72,15 @@ export const env = {
   // ---------------------------------------------------------------------------
   // Rate limiting / request shaping
   // ---------------------------------------------------------------------------
-  RATE_LIMIT_WINDOW_MS: Number(optional("RATE_LIMIT_WINDOW_MS", "60000")),
-  RATE_LIMIT_MAX: Number(optional("RATE_LIMIT_MAX", "120")),
+  RATE_LIMIT_WINDOW_MS: numericSetting("RATE_LIMIT_WINDOW_MS", 60000, 1, MAX_TIMER_MS),
+  RATE_LIMIT_MAX: numericSetting("RATE_LIMIT_MAX", 120, 1),
 
-  SLOW_DOWN_WINDOW_MS: Number(optional("SLOW_DOWN_WINDOW_MS", "60000")),
-  SLOW_DOWN_AFTER: Number(optional("SLOW_DOWN_AFTER", "60")),
-  SLOW_DOWN_DELAY_MS: Number(optional("SLOW_DOWN_DELAY_MS", "250")),
+  SLOW_DOWN_WINDOW_MS: numericSetting("SLOW_DOWN_WINDOW_MS", 60000, 1, MAX_TIMER_MS),
+  SLOW_DOWN_AFTER: numericSetting("SLOW_DOWN_AFTER", 60, 0),
+  SLOW_DOWN_DELAY_MS: numericSetting("SLOW_DOWN_DELAY_MS", 250, 0, MAX_TIMER_MS),
 
-  AUTH_RATE_LIMIT_WINDOW_MS: Number(
-    optional("AUTH_RATE_LIMIT_WINDOW_MS", "60000"),
+  AUTH_RATE_LIMIT_WINDOW_MS: numericSetting(
+    "AUTH_RATE_LIMIT_WINDOW_MS", 60000, 1, MAX_TIMER_MS,
   ),
-  AUTH_RATE_LIMIT_MAX: Number(optional("AUTH_RATE_LIMIT_MAX", "20")),
+  AUTH_RATE_LIMIT_MAX: numericSetting("AUTH_RATE_LIMIT_MAX", 20, 1),
 };

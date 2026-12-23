@@ -304,7 +304,7 @@ export function createKithnaNonStarterSpecies(
  * Active wild Kithna roster.
  *
  * Retired Closed Alpha species are archived separately in:
- * backend/Retired/species.ts
+ * Deltapets_vault/99_Archive/backend/Retired/species.ts
  *
  * Do not add starters here.
  */

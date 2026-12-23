@@ -6,7 +6,7 @@ import { validateBody } from "../../middleware/validateRequest";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { logger } from "../../lib/logger";
 import { env } from "../../env.server";
-import { getDeltaTime, getDeltaPhaseSchedule } from "../../lib/deltaTime";
+import { getDeltaTime, DELTA_CYCLE_MS } from "../../lib/deltaTime";
 
 export const kithnaMerchantsRouter = Router();
 
@@ -31,11 +31,7 @@ kithnaMerchantsRouter.get(
           error: "Assanti's shop is temporarily unavailable. Please try again.",
         });
       }
-      const cycleMs =
-        getDeltaPhaseSchedule().reduce(
-          (sum, phase) => sum + phase.durationMinutes,
-          0,
-        ) * 60_000;
+      const cycleMs = DELTA_CYCLE_MS;
       if (!data || !Array.isArray(data.catalog)) {
         return res.status(503).json({ error: "Assanti's shop is temporarily unavailable. Please try again." });
       }
@@ -186,7 +182,7 @@ for (const direction of ["purchase", "sell"] as const) {
       const userId = req.user?.id;
       if (!userId) return res.status(401).json({ error: "Not authenticated." });
 
-      const { slug, quantity } = schema.parse(req.body);
+      const { slug, quantity } = req.body as z.infer<typeof schema>;
       try {
         const { data, error } = await supabaseAdmin.rpc(
           "trade_assanti_food_on_day",
@@ -245,7 +241,7 @@ kithnaMerchantsRouter.post(
   async (req: AuthedRequest, res) => {
     if (!req.user?.id)
       return res.status(401).json({ error: "Not authenticated." });
-    const basket = basketIntent.parse(req.body);
+    const basket = req.body as z.infer<typeof basketIntent>;
     const day = getDeltaTime().deltaDay;
     if (basket.deltaDay !== day)
       return res
@@ -264,8 +260,6 @@ kithnaMerchantsRouter.post(
         });
         const expected = new Set([
           ...tradeErrors,
-          "Not enough Dots.",
-          "Assanti does not have enough Dots.",
           "Not enough merchant stock.",
           "Merchant stock is full.",
           "Not enough owned items.",

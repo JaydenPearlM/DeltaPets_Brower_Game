@@ -192,7 +192,12 @@ export function createBattle(
   requireRule(parsed.success, `Invalid participants: require bounded HP, level 1–${maxLevel} and positive SPD`);
   requireRule(Number.isFinite(mendMultiplier) && mendMultiplier > 0, "Invalid Mend multiplier");
   const pets = parsed.data;
-  const reservePets = z.array(participantSchema(maxLevel)).max(1).parse(reserves ?? []);
+  const parsedReserves = z
+    .array(participantSchema(maxLevel))
+    .max(1)
+    .safeParse(reserves ?? []);
+  requireRule(parsedReserves.success, "Invalid battle reserves");
+  const reservePets = parsedReserves.data;
   requireRule(reservePets.every(p => p.side === "player" && p.hpCur > 0), "Reserve must be a living player Kith");
   if (reserves !== undefined) {
     requireRule(pets.filter(p => p.side === "player").length <= 3, "Party battle permits at most three active Kith");
@@ -200,10 +205,11 @@ export function createBattle(
     requireRule(new Set(all.map(p => p.id)).size === all.length, "Duplicate reserve participant ID");
     const ownedIds = all.flatMap(p => p.sourcePetId ? [p.sourcePetId] : []);
     requireRule(new Set(ownedIds).size === ownedIds.length, "Duplicate reserve pet ID");
+  } else {
+    requireRule(new Set(pets.map((pet) => pet.id)).size === pets.length, "Duplicate participant ID");
+    const petIds = pets.flatMap((pet) => pet.sourcePetId ? [pet.sourcePetId] : []);
+    requireRule(new Set(petIds).size === petIds.length, "Duplicate pet ID");
   }
-  requireRule(new Set(pets.map((pet) => pet.id)).size === pets.length, "Duplicate participant ID");
-  const petIds = pets.flatMap((pet) => pet.sourcePetId ? [pet.sourcePetId] : []);
-  requireRule(new Set(petIds).size === petIds.length, "Duplicate pet ID");
   for (const side of ["player", "enemy"] as const) {
     const count = pets.filter((pet) => pet.side === side).length;
     requireRule(count >= 1 && count <= 4, "Each side requires 1–4 participants");

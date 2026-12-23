@@ -164,10 +164,14 @@ kithnaRouter.post(
         });
       }
 
-      const forceOutcome =
-        process.env.NODE_ENV !== "production"
-          ? String(req.body?.forceOutcome ?? "").trim()
+      const requestedOutcome =
+        process.env.NODE_ENV === "development" && typeof req.body?.forceOutcome === "string"
+          ? req.body.forceOutcome.trim()
           : "";
+      const forceOutcome =
+        requestedOutcome === "none" || requestedOutcome === "sighting" || requestedOutcome === "egg"
+          ? requestedOutcome
+          : null;
 
       let sightingRoll =
         cryptoRandomInt(100) < VELUNE_SIGHTING_CHANCE_PERCENT ? 0 : 99;
@@ -188,7 +192,7 @@ kithnaRouter.post(
         p_location_key: locationKey,
         p_sighting_roll: sightingRoll,
         p_egg_roll: eggRoll,
-        p_bypass_cooldown: Boolean(forceOutcome),
+        p_bypass_cooldown: forceOutcome !== null,
       });
 
       if (error) throw error;
@@ -230,7 +234,7 @@ kithnaRouter.post(
       logger.error("[kithna/velune] failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Velune encounter failed.",
+        error: "Velune encounter failed.",
       });
     }
   },
@@ -420,7 +424,7 @@ kithnaRouter.post(
       logger.error("[kithna/roam] failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Roam failed.",
+        error: "Roam failed.",
       });
     }
   },
@@ -503,34 +507,50 @@ kithnaRouter.post(
       const { data: insertedPet, error: insertError } = inserted;
 
       if (insertError) {
-        pendingRoamEncounterByUser.set(userId, pendingEncounter);
+        // Only retry a confirmed rejection. A transport failure may follow a committed insert.
+        if (/^(?:23[A-Z0-9]{3}|40001|40P01|42501|P0001|PGRST204)$/.test(insertError.code)
+          && !pendingRoamEncounterByUser.has(userId)) {
+          pendingRoamEncounterByUser.set(userId, pendingEncounter);
+        }
 
         logger.error("[kithna/roam/take] pet insert failed", insertError);
 
         return res.status(500).json({
-          error: insertError.message,
+          error: "Failed to add the egg.",
         });
       }
 
       try {
         await insertBaseStats(insertedPet.id, species.eggBaseStats);
-      } catch (statsError: any) {
-        await supabaseAdmin.from("pets").delete().eq("id", insertedPet.id);
-
-        pendingRoamEncounterByUser.set(userId, pendingEncounter);
-
+      } catch (statsError: unknown) {
         logger.error("[kithna/roam/take] insertBaseStats failed", statsError);
+        try {
+          const { data: removed, error: rollbackError } = await supabaseAdmin
+            .from("pets").delete()
+            .eq("id", insertedPet.id)
+            .eq("user_id", userId)
+            .eq("stage", "egg")
+            .eq("location", "storage")
+            .select("id").maybeSingle();
+
+          if (rollbackError || !removed || removed.id !== insertedPet.id) {
+            logger.error("[kithna/roam/take] egg rollback unconfirmed", rollbackError ?? { petId: insertedPet.id });
+          } else if (!pendingRoamEncounterByUser.has(userId)) {
+            pendingRoamEncounterByUser.set(userId, pendingEncounter);
+          }
+        } catch (rollbackError) {
+          logger.error("[kithna/roam/take] egg rollback unconfirmed", rollbackError);
+        }
 
         return res.status(500).json({
-          error:
-            statsError?.message ??
-            statsError?.details ??
-            "Failed to insert egg base stats",
+          error: "Failed to insert egg base stats",
         });
       }
 
+      let xpAwarded = 0;
       try {
-        await awardXpToActivePet(userId, species.findXpReward);
+        const award = await awardXpToActivePet(userId, species.findXpReward);
+        xpAwarded = award?.amount ?? 0;
       } catch (xpError) {
         logger.error("[kithna/roam/take] XP grant failed", xpError);
       }
@@ -547,7 +567,7 @@ kithnaRouter.post(
         egg_id: insertedPet.id,
         egg_name: species.evolution.egg,
         location: "storage",
-        xp_awarded: species.findXpReward,
+        xp_awarded: xpAwarded,
       });
     } catch (err: any) {
       logger.error("[kithna/roam/take] failed", err);
@@ -555,7 +575,7 @@ kithnaRouter.post(
       return res.status(500).json({
         error: pendingRoamEncounterByUser.get(req.user!.id)?.wildwoodRoomId
           ? "Could not confirm the Wildwood egg. Please retry."
-          : err?.message ?? "Taking the egg failed.",
+          : "Taking the egg failed.",
       });
     }
   },
@@ -651,7 +671,7 @@ kithnaRouter.get(
       logger.error("[kithna/lost-registry] failed", err);
 
       return res.status(500).json({
-        error: err?.message ?? "Failed to load lost registry.",
+        error: "Failed to load lost registry.",
       });
     }
   },
@@ -723,7 +743,7 @@ kithnaRouter.post(
         });
 
       if (recoveryError) {
-        if (recoveryError.message.includes("Not enough recovery currency.")) {
+        if (recoveryError.message === "Not enough recovery currency.") {
           return res.status(400).json({
             error: `Not enough ${currency} to recover this Delta.`,
           });

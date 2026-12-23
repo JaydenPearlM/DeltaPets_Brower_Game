@@ -12,10 +12,12 @@ const saleBody = z.object({ eggId: z.string().uuid() }).strict();
 const adoptBody = z.object({ listingId: z.string().uuid() }).strict();
 const eggColumns = "id,user_id,name,species,line,stage,rarity,location,is_favorite,ran_away,runaway_at";
 
-async function eligibleEggs(userId: string) {
+async function eligibleEggs(userId: string, eggId?: string) {
+  let eggQuery = supabaseAdmin.from("pets").select(eggColumns).eq("user_id", userId).eq("stage", "egg")
+    .eq("location", "storage").eq("is_favorite", false).eq("ran_away", false).is("runaway_at", null);
+  if (eggId) eggQuery = eggQuery.eq("id", eggId);
   const [eggs, hatchery, party, events] = await Promise.all([
-    supabaseAdmin.from("pets").select(eggColumns).eq("user_id", userId).eq("stage", "egg")
-      .eq("location", "storage").eq("is_favorite", false).eq("ran_away", false).is("runaway_at", null),
+    eggQuery,
     supabaseAdmin.from("hatchery_slots").select("pet_id").eq("user_id", userId),
     supabaseAdmin.from("party_slots").select("pet_id").eq("user_id", userId),
     supabaseAdmin.from("legendary_kith_event_state").select("egg_pet_id").eq("user_id", userId),
@@ -28,12 +30,14 @@ async function eligibleEggs(userId: string) {
 
 function fail(res: Response, error: unknown) {
   logger.error("[registry/exchange] failed", error);
-  const problem = error as { code?: string; message?: string };
+  const problem = typeof error === "object" && error !== null
+    ? error as { code?: unknown; message?: unknown }
+    : {};
   const expected = ["Egg is no longer available.",
     "This egg cannot be sold. Only unprotected eggs in storage are eligible.",
     "Kith storage is full. Make room before continuing.", "This Kith has already been adopted.",
     "Not enough Dots or wallet unavailable.", "This egg has no approved Registry price."];
-  if (problem.code === "P0001" && expected.includes(problem.message ?? ""))
+  if (problem.code === "P0001" && typeof problem.message === "string" && expected.includes(problem.message))
     return res.status(409).json({ error: problem.message });
   return res.status(503).json({ error: "The Registry is unavailable. Please try again later." });
 }
@@ -48,7 +52,7 @@ registryExchangeRouter.post("/sell", async (req: AuthedRequest, res) => {
   const parsed = saleBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Choose one eligible egg to sell." });
   try {
-    if (!(await eligibleEggs(req.user!.id)).some(egg => egg.id === parsed.data.eggId))
+    if (!(await eligibleEggs(req.user!.id, parsed.data.eggId)).length)
       return res.status(409).json({ error: "This egg is no longer eligible for sale." });
     const { data, error } = await supabaseAdmin.rpc("registry_sell_egg", { p_user_id: req.user!.id, p_egg_id: parsed.data.eggId });
     if (error) throw error;

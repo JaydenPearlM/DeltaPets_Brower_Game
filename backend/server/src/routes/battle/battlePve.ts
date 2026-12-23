@@ -1,5 +1,6 @@
 import { calculateDamage, calculateMend } from "../../battle/battleMath";
 import { Router } from "express";
+import { z } from "zod";
 import type { Response } from "express";
 import { randomUUID } from "crypto";
 import { requireUser, type AuthedRequest } from "../../middleware/auth";
@@ -59,12 +60,13 @@ type BattleState = {
   updatedAt: string;
 };
 
-type PlayerActionBody = {
-  action: "basic_attack" | "guard" | "skill";
-  actorId: string;
-  targetId?: string;
-  skillId?: "element_strike" | "mend" | "weaken";
-};
+const playerActionSchema = z.object({
+  action: z.enum(["basic_attack", "guard", "skill"]),
+  actorId: z.string().min(1),
+  targetId: z.string().min(1).optional(),
+  skillId: z.enum(["element_strike", "mend", "weaken"]).optional(),
+});
+type PlayerActionBody = z.infer<typeof playerActionSchema>;
 
 const battleStore = new Map<string, BattleState>();
 
@@ -214,6 +216,11 @@ function advanceBattle(state: BattleState, depth = 0) {
   checkBattleEnd(state);
 
   if (state.status !== "active") return;
+
+  if (!isAlive(next)) {
+    advanceBattle(state, depth + 1);
+    return;
+  }
 
   if (next.status.stunned && next.status.stunned > 0) {
     state.log.push(`${next.name} is stunned and loses their turn.`);
@@ -416,32 +423,21 @@ battlePveRouter.post(
         });
       }
 
+      if (!z.array(z.string().uuid()).safeParse(petIds).success ||
+          new Set(petIds.map((id: string) => id.toLowerCase())).size !== petIds.length) {
+        return res.status(400).json({ error: "Invalid pet IDs." });
+      }
+
       const { data: pets, error } = await supabaseAdmin
         .from("pets")
         .select(
-          [
-            "id",
-            "user_id",
-            "name",
-            "stage",
-            "level",
-            "xp",
-            "atk",
-            "def",
-            "spd",
-            "hp_max",
-            "hp_cur",
-            "magi",
-            "personality_id",
-            "line",
-            "species",
-          ].join(", "),
+          "id, name, stage, ran_away, level, atk, def, spd, hp_max, hp_cur, magi, line, species",
         )
         .eq("user_id", userId)
         .in("id", petIds);
 
       if (error) {
-        return res.status(500).json({ error: error.message });
+        throw error;
       }
 
       if (!pets || pets.length !== petIds.length) {
@@ -451,6 +447,10 @@ battlePveRouter.post(
       }
       if (pets.some(pet => "stage" in pet && pet.stage === "pre_hatchling")) {
         return res.status(409).json({ error: "Pre-Hatchlings cannot enter combat." });
+      }
+
+      if (pets.some(pet => pet.stage === "egg" || pet.ran_away)) {
+        return res.status(409).json({ error: "Only hatched, available Kith can enter battle." });
       }
 
       if (
@@ -466,9 +466,7 @@ battlePveRouter.post(
             .maybeSingle();
 
         if (trainerProgressionError) {
-          return res.status(500).json({
-            error: trainerProgressionError.message,
-          });
+        throw trainerProgressionError;
         }
 
         const trainerLevel = Number(
@@ -500,7 +498,7 @@ battlePveRouter.post(
         .maybeSingle();
 
       if (profileError) {
-        return res.status(500).json({ error: profileError.message });
+        throw profileError;
       }
 
       const mendMultiplier = profile?.active_title === "Alpha Pro" ? 1.05 : 1;
@@ -580,7 +578,10 @@ battlePveRouter.patch(
       return res.status(404).json({ error: "Battle not found." });
     }
 
-    battle.autoMode = Boolean(req.body?.autoMode);
+    if (typeof req.body?.autoMode !== "boolean") {
+      return res.status(400).json({ error: "Invalid auto mode." });
+    }
+    battle.autoMode = req.body.autoMode;
     battle.log.push(`Auto Mode ${battle.autoMode ? "enabled" : "disabled"}.`);
 
     if (battle.autoMode) {
@@ -618,7 +619,6 @@ battlePveRouter.post(
     try {
       const userId = req.user?.id;
       const battle = battleStore.get(req.params.battleId);
-      const body = req.body as PlayerActionBody;
 
       if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
@@ -632,6 +632,11 @@ battlePveRouter.post(
         return res.status(400).json({ error: "Battle is already finished." });
       }
 
+      const parsed = playerActionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid battle action." });
+      }
+      const body = parsed.data;
       const actor = getUnitById(battle, body.actorId);
 
       if (!actor || actor.side !== "player") {
@@ -649,11 +654,12 @@ battlePveRouter.post(
         return res.status(400).json({ error: "Actor is knocked out." });
       }
 
-      const target = body.targetId
+      const target = body.action === "guard" ? actor : body.targetId
         ? getUnitById(battle, body.targetId)
         : getDefaultTarget(battle, actor);
 
-      if (!target) {
+      if (!target || !isAlive(target) ||
+          (body.action === "skill" && body.skillId !== "mend" && target.side === actor.side)) {
         return res.status(400).json({ error: "No valid target found." });
       }
 

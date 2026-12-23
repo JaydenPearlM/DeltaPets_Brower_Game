@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getLogBuffer, logger, type LogLevel } from "../../lib/logger";
+import { logger, type LogLevel } from "../../lib/logger";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { env } from "../../env.server";
 import type { AuthedRequest } from "../../middleware/auth";
@@ -8,8 +8,9 @@ import type { Response } from "express";
 export const debugRouter = Router();
 
 debugRouter.get("/logs", (_req, res) => {
-  res.json({
-    logs: getLogBuffer(),
+  res.set("Cache-Control", "no-store");
+  return res.status(403).json({
+    error: "Server logs are restricted to local operators.",
   });
 });
 
@@ -19,7 +20,11 @@ debugRouter.post("/client-log", (req, res) => {
   const safeLevel: LogLevel =
     level === "error" || level === "warn" || level === "debug" ? level : "info";
 
-  logger[safeLevel](`[${tag}] ${message}`, data);
+  logger[safeLevel]("[client] Client log", {
+    clientTag: typeof tag === "string" ? tag.slice(0, 64) : "client",
+    clientText: typeof message === "string" ? message.slice(0, 512) : "",
+    data,
+  });
 
   res.json({ ok: true });
 });
@@ -99,7 +104,11 @@ debugRouter.post(
         p_confirm: req.body.confirm,
       });
       if (resetError) {
-        if (resetError.code === "P0001") return res.status(409).json({ error: resetError.message });
+        if (resetError.code === "P0001") {
+          return res.status(409).json({
+            error: "Account reset could not be completed.",
+          });
+        }
         throw new Error("Account reset failed. No game data was changed.");
       }
 
@@ -115,16 +124,18 @@ debugRouter.post(
         return res.status(500).json({
           error:
             "All game data was wiped, but the login itself failed to delete.",
-          details: authDeleteError.message,
+          details: "Authentication account removal failed.",
         });
       }
 
       logger.warn("[debug/self-destruct] reset complete", { userId, email });
 
       return res.json({ ok: true, message: `Reset complete for ${email}.` });
-    } catch (err: any) {
+    } catch (err: unknown) {
       logger.error("[debug/self-destruct] failed", err);
-      return res.status(500).json({ error: err?.message ?? "Reset failed." });
+      return res.status(500).json({
+        error: "Account reset could not be completed. Check account status before retrying.",
+      });
     }
   },
 );

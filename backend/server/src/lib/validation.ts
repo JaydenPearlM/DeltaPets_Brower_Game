@@ -22,7 +22,3 @@ export const ensureEggSchema = z.object({
   worldTime: worldTimeSchema.optional().nullable(),
   personalityKey: z.string().trim().min(1).optional().nullable(),
 });
-
-export const petActionSchema = z.object({
-  action: z.enum(["feed", "clean", "play", "bond"]),
-});

@@ -15,6 +15,11 @@ export type AuthedRequest = Request & {
   };
 };
 
+const verifiedRequests = new WeakMap<
+  Request,
+  { token: string; user: NonNullable<AuthedRequest["user"]> }
+>();
+
 function getBearerToken(req: Request) {
   const header = req.headers.authorization;
   if (!header) return null;
@@ -23,33 +28,64 @@ function getBearerToken(req: Request) {
   return match ? match[1] : null;
 }
 
+function verificationFailure(res: Response, error: unknown) {
+  const failure = error && typeof error === "object" ? error : {};
+  const status = "status" in failure ? failure.status : undefined;
+  const code = "code" in failure ? failure.code : undefined;
+  const rejected = status === 400 || status === 401 || status === 403 || status === 422;
+  const tokenError = typeof code === "string" && [
+    "bad_jwt", "invalid_jwt", "invalid_credentials", "session_expired",
+    "session_not_found", "user_not_found", "user_banned", "no_authorization",
+  ].includes(code);
+
+  if (rejected || ((status === undefined || status === 404) && tokenError)) {
+    return res.status(401).json({ error: "Invalid or expired token" });
+  }
+
+  return res.status(503).json({ error: "Authentication unavailable. Try again later." });
+}
+
 export async function requireUser(
   req: AuthedRequest,
   res: Response,
   next: NextFunction,
 ) {
-  try {
-    const token = getBearerToken(req);
+  const token = getBearerToken(req);
 
-    if (!token) {
-      return res.status(401).json({ error: "Missing bearer token" });
-    }
-
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
-
-    if (error || !data?.user) {
-      return res.status(401).json({ error: "Invalid or expired token" });
-    }
-
-    req.user = {
-      id: data.user.id,
-      email: data.user.email ?? undefined,
-    };
-
-    return next();
-  } catch {
-    return res.status(401).json({ error: "Unauthorized" });
+  if (!token) {
+    return res.status(401).json({ error: "Missing bearer token" });
   }
+
+  const verified = verifiedRequests.get(req);
+
+  if (verified?.token === token) {
+    req.user = { ...verified.user };
+    return next();
+  }
+
+  let result;
+  try {
+    result = await supabaseAdmin.auth.getUser(token);
+  } catch (error) {
+    return verificationFailure(res, error);
+  }
+
+  const user = result?.data?.user;
+  if (result?.error || typeof user?.id !== "string" || !user.id) {
+    return verificationFailure(res, result?.error);
+  }
+
+  req.user = {
+    id: user.id,
+    email: user.email ?? undefined,
+  };
+
+  verifiedRequests.set(req, {
+    token,
+    user: { ...req.user },
+  });
+
+  return next();
 }
 
 export function getUserId(req: AuthedRequest): string {

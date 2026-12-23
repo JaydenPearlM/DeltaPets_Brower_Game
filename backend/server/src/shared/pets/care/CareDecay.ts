@@ -1,6 +1,6 @@
 import { getDeltaTime } from "../../../lib/deltaTime";
 import { safeNum } from "../../../lib/utils";
-import { CARE_DECAY_STEP_MINUTES } from "../../constants";
+import { CARE_DECAY_STEP_MINUTES, CARE_MIN, CARE_MAX } from "../../constants";
 import { careForStage, isNeglected } from "./stageCare";
 
 type CareDecayLogKind = "skipped" | "output";
@@ -34,22 +34,21 @@ export type CarePet = {
   hatch_time_alignment?: string | null;
 };
 
-const CARE_MAX = 50;
 const ENERGY_MAX = 100;
-const MIN = 0;
 
 const SLEEP_RECOVERY_STEP_MINUTES = 10;
 const REST_RECOVERY_PER_STEP = 1;
 const ENERGY_RECOVERY_PER_STEP = 2;
 function isPetCurrentlyAsleep(
   hatchTimeAlignment: string | null | undefined,
+  nowMs: number,
 ): boolean {
   const alignment = String(hatchTimeAlignment ?? "")
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
 
-  const phase = getDeltaTime().phase;
+  const phase = getDeltaTime(new Date(nowMs)).phase;
 
   // Day Pigeon:
   // Drowsy at dusk.
@@ -96,7 +95,7 @@ function personalityStepMinutes(
   );
 }
 
-const RUNAWAY_THRESHOLD_HOURS = 72;
+export const RUNAWAY_THRESHOLD_HOURS = 72;
 
 // Energy does not decay over time.
 // Energy only decreases from Gym/training actions.
@@ -122,10 +121,10 @@ function logCareDecay(
 }
 
 const clampCare = (value: number) =>
-  Math.max(MIN, Math.min(CARE_MAX, Math.round(value)));
+  Math.max(CARE_MIN, Math.min(CARE_MAX, Math.round(value)));
 
 const clampEnergy = (value: number) =>
-  Math.max(MIN, Math.min(ENERGY_MAX, Math.round(value)));
+  Math.max(CARE_MIN, Math.min(ENERGY_MAX, Math.round(value)));
 
 function safeBool(value: unknown): boolean {
   return value === true;
@@ -178,8 +177,10 @@ function buildRunawayState(args: {
   };
 }
 
-export function applyCareDecay<T extends CarePet>(pet: T): T {
-  const nowMs = Date.now();
+export function applyCareDecay<T extends CarePet>(
+  pet: T,
+  nowMs = Date.now(),
+): T {
   const lastRaw = readLastCareTimestamp(pet);
   const lastMs = lastRaw ? new Date(lastRaw).getTime() : NaN;
 
@@ -301,7 +302,10 @@ export function applyCareDecay<T extends CarePet>(pet: T): T {
   const happyLoss = stepsFromMinutes(elapsedMinutes, happyStepMinutes);
   const comfortLoss = stepsFromMinutes(elapsedMinutes, comfortStepMinutes);
 
-  const isAsleep = isPetCurrentlyAsleep(pet.hatch_time_alignment);
+  const isAsleep = isPetCurrentlyAsleep(
+    pet.hatch_time_alignment,
+    nowMs,
+  );
 
   const restLoss = isAsleep
     ? 0

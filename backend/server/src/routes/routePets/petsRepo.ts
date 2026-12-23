@@ -2,7 +2,6 @@
 
 import { logger } from "../../lib/logger";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
-import { STARTER_NAMES } from "./starters";
 
 // ---------------------------------------------------------------------------
 // Pet queries
@@ -75,25 +74,6 @@ export async function releaseHatcherySlotsForPets(
   if (error) throw error;
 }
 
-/**
- * Starter/Mystery Egg is one-per-user.
- * Finds it at ANY stage so ensure-egg stays idempotent.
- */
-export async function fetchStarterPetAnyStage(userId: string) {
-  const { data, error } = await supabaseAdmin
-    .from("pets")
-    .select("*")
-    .eq("user_id", userId)
-    .in("name", STARTER_NAMES)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) throw error;
-
-  return data ?? null;
-}
-
 // ---------------------------------------------------------------------------
 // Hatchery initialization gate
 // ---------------------------------------------------------------------------
@@ -150,7 +130,7 @@ async function markHatcheryInitialized(userId: string): Promise<void> {
 async function runEnsureHatcherySlots(userId: string): Promise<void> {
   const { data: existingRows, error: existingError } = await supabaseAdmin
     .from("hatchery_slots")
-    .select("id, slot_index, unlocked, pet_id")
+    .select("slot_index")
     .eq("user_id", userId)
     .order("slot_index", { ascending: true });
 
@@ -187,22 +167,36 @@ async function runEnsureHatcherySlots(userId: string): Promise<void> {
   // Re-fetch slot 1 after upsert so we always have the current state
   const { data: slot1Row, error: slot1Error } = await supabaseAdmin
     .from("hatchery_slots")
-    .select("id, slot_index, pet_id")
+    .select("pet_id")
     .eq("user_id", userId)
     .eq("slot_index", 1)
     .maybeSingle();
 
   if (slot1Error) throw slot1Error;
 
-  // Wire first egg into slot 1 if it isn't already there
+  if (slot1Row?.pet_id) return;
+
   const { pet: firstEgg } = await fetchHatcheryEgg(userId);
 
-  if (firstEgg && !slot1Row?.pet_id) {
+  if (firstEgg) {
     const { error: updateError } = await supabaseAdmin
       .from("hatchery_slots")
       .update({ pet_id: firstEgg.id, unlocked: true })
       .eq("user_id", userId)
-      .eq("slot_index", 1);
+      .eq("slot_index", 1)
+      .is("pet_id", null);
+
+    if (updateError?.code === "23505") {
+      // Another slot may already hold this egg. Confirm before ignoring a conflict.
+      const assigned = await supabaseAdmin
+        .from("hatchery_slots")
+        .select("pet_id")
+        .eq("user_id", userId)
+        .eq("pet_id", firstEgg.id)
+        .maybeSingle();
+      if (assigned.error) throw assigned.error;
+      if (assigned.data) return;
+    }
 
     if (updateError) throw updateError;
   }
@@ -214,7 +208,7 @@ async function runEnsureHatcherySlots(userId: string): Promise<void> {
 async function runEnsureHatcheryShelfSlots(userId: string): Promise<void> {
   const { data: existingRows, error: existingError } = await supabaseAdmin
     .from("hatchery_shelf_slots")
-    .select("id, slot_index, unlocked, item_key")
+    .select("slot_index")
     .eq("user_id", userId)
     .order("slot_index", { ascending: true });
 
@@ -289,12 +283,6 @@ async function ensureHatcheryInitialized(userId: string): Promise<void> {
   await runEnsureHatcherySlots(userId);
 }
 
-export async function fetchHatcherySlots(userId: string) {
-  await ensureHatcheryInitialized(userId);
-
-  return fetchHatcherySlotsOnly(userId);
-}
-
 async function fetchHatcherySlotsOnly(userId: string) {
   const { data: slotRows, error: slotError } = await supabaseAdmin
     .from("hatchery_slots")
@@ -315,6 +303,7 @@ async function fetchHatcherySlotsOnly(userId: string) {
     const { data: petRows, error: petError } = await supabaseAdmin
       .from("pets")
       .select("*")
+      .eq("user_id", userId)
       .in("id", petIds);
 
     if (petError) throw petError;
@@ -378,17 +367,7 @@ export async function fetchHatcherySlotGroups(userId: string) {
 
   return { slots, shelfSlots };
 }
-/**
- * Fetches all hatchery shelf slots.
- *
- * The ensure step for shelf slots is handled inside fetchHatcherySlots via
- * initializeHatcheryForUser: both tables are set up in one pass. This
- * function is now a clean read-only fetch with no ensure overhead at all.
- *
- * routePets.ts calls fetchHatcherySlots and fetchHatcheryShelfSlots in
- * Promise.all, so fetchHatcherySlots always runs first and guarantees
- * initialization has happened by the time this returns.
- */
+// fetchHatcherySlotGroups initializes the racks before reading them in parallel.
 export async function fetchHatcheryShelfSlots(userId: string) {
   const { data, error } = await supabaseAdmin
     .from("hatchery_shelf_slots")

@@ -19,6 +19,25 @@ export const storageActionSchema = z.discriminatedUnion("action", [
 
 export const storageActionsRouter = Router();
 
+const storageMessages = new Set([
+  "Invalid storage action.",
+  "Party slot must be between 1 and 4.",
+  "Pet not found.",
+  "Runaway pets cannot be moved or activated.",
+  "Eggs cannot join the Main Team.",
+  "That pet is not in storage or the Main Team.",
+  "Target slot pet not found.",
+  "Your Main Team must always keep at least 1 Delta.",
+  "That egg is not in the expected location.",
+  "Only one egg can be in the incubator at a time.",
+  "No open hatchery slot is available right now.",
+  "Hatchery slot is no longer available.",
+  "Storage is full. Max 50 stored creatures.",
+  "Egg storage is full. Max 20 stored eggs.",
+  "Pet storage is full. Max 30 stored pets.",
+  "Add this Kith to your Main Team before making it active.",
+]);
+
 export async function handleStorageAction(req: AuthedRequest, res: Response) {
   if (!req.user) return res.status(401).json({ error: "Authentication required." });
   const parsed = storageActionSchema.safeParse(req.body);
@@ -32,9 +51,11 @@ export async function handleStorageAction(req: AuthedRequest, res: Response) {
       p_slot_index: "slotIndex" in action ? action.slotIndex : null,
     });
     if (error) {
-      // Only deliberate rule failures carry player-facing messages. Unexpected
-      // database errors stay in server logs rather than leaking schema details.
-      if (error.code === "P0001") return res.status(400).json({ error: error.message });
+      if (error.code === "P0001") {
+        return res.status(400).json({
+          error: storageMessages.has(error.message) ? error.message : "Storage update failed.",
+        });
+      }
       throw error;
     }
     return res.json({ success: true });
@@ -48,6 +69,11 @@ storageActionsRouter.post("/storage/action", requireUser, handleStorageAction);
 
 const favoriteSchema = z.object({ petId, favorite: z.boolean() }).strict();
 const favoriteUnavailable = "Favorites are unavailable. Please try again later.";
+const favoriteMessages = new Set([
+  "Invalid favorite update.",
+  "Kith not found.",
+  "Recover this Kith before marking it as a favorite.",
+]);
 
 export async function handleFavoriteList(req: AuthedRequest, res: Response) {
   if (!req.user) return res.status(401).json({ error: "Authentication required." });
@@ -71,7 +97,11 @@ export async function handleFavoriteUpdate(req: AuthedRequest, res: Response) {
       p_user_id: req.user.id, p_pet_id: parsed.data.petId, p_favorite: parsed.data.favorite,
     });
     if (error) {
-      if (error.code === "P0001") return res.status(409).json({ error: error.message });
+      if (error.code === "P0001") {
+        return res.status(409).json({
+          error: favoriteMessages.has(error.message) ? error.message : favoriteUnavailable,
+        });
+      }
       throw error;
     }
     return res.json({ favorite: data });

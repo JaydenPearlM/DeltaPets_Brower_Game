@@ -1,10 +1,12 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
+import { z } from "zod";
 import { requireUser, type AuthedRequest } from "../../middleware/auth";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { logger } from "../../lib/logger";
 
 export const pveInstabilitiesRouter = Router();
+const idSchema = z.guid();
 
 // GET /pve/instabilities - List active instabilities (no auth required)
 pveInstabilitiesRouter.get(
@@ -42,10 +44,16 @@ pveInstabilitiesRouter.post(
   async (req: AuthedRequest, res: Response) => {
     const userId = req.user?.id;
     const instabilityId = req.params.id;
-    const { petId } = req.body;
+    const petId = req.body?.petId;
 
     if (!petId) {
       return res.status(400).json({ error: "petId is required" });
+    }
+    if (!idSchema.safeParse(petId).success) {
+      return res.status(400).json({ error: "Invalid pet ID" });
+    }
+    if (!idSchema.safeParse(instabilityId).success) {
+      return res.status(400).json({ error: "Invalid instability ID" });
     }
 
     try {
@@ -67,7 +75,7 @@ pveInstabilitiesRouter.post(
       // Verify pet ownership
       const { data: pet, error: petError } = await supabaseAdmin
         .from("pets")
-        .select("id, name, level, stage")
+        .select("id, name, level, stage, ran_away")
         .eq("id", petId)
         .eq("user_id", userId)
         .single();
@@ -78,15 +86,20 @@ pveInstabilitiesRouter.post(
       if (pet.stage === "pre_hatchling") {
         return res.status(409).json({ error: "Pre-Hatchlings cannot enter combat." });
       }
+      if (pet.stage === "egg" || pet.ran_away) {
+        return res.status(409).json({ error: "Only hatched, available Kith can enter battle." });
+      }
 
       // Check if user already has an active run for this instability
-      const { data: existingRun } = await supabaseAdmin
+      const { data: existingRun, error: existingRunError } = await supabaseAdmin
         .from("pve_instability_runs")
-        .select("id, status")
+        .select("id")
         .eq("user_id", userId)
         .eq("instability_id", instabilityId)
         .eq("status", "in_progress")
-        .single();
+        .maybeSingle();
+
+      if (existingRunError) throw existingRunError;
 
       if (existingRun) {
         return res.status(400).json({
@@ -116,7 +129,7 @@ pveInstabilitiesRouter.post(
       return res.json({
         run,
         instability,
-        pet,
+        pet: { id: pet.id, name: pet.name, level: pet.level, stage: pet.stage },
       });
     } catch (err) {
       logger.error("[pve-start-run] unexpected error", err);
@@ -133,6 +146,10 @@ pveInstabilitiesRouter.get(
     const userId = req.user?.id;
     const runId = req.params.id;
 
+    if (!idSchema.safeParse(runId).success) {
+      return res.status(400).json({ error: "Invalid run ID" });
+    }
+
     try {
       const { data: run, error: runError } = await supabaseAdmin
         .from("pve_instability_runs")
@@ -147,11 +164,13 @@ pveInstabilitiesRouter.get(
         return res.status(404).json({ error: "Run not found" });
       }
 
-      const { data: fights } = await supabaseAdmin
+      const { data: fights, error: fightsError } = await supabaseAdmin
         .from("pve_instability_fights")
         .select("*")
         .eq("run_id", runId)
         .order("fight_number", { ascending: true });
+
+      if (fightsError) throw fightsError;
 
       return res.json({
         run,
@@ -177,7 +196,7 @@ pveInstabilitiesRouter.post(
         return res.status(401).json({ error: "Unauthorized" });
       }
 
-      if (!runId) {
+      if (!idSchema.safeParse(runId).success) {
         return res.status(400).json({ error: "Invalid run ID" });
       }
 
@@ -318,6 +337,17 @@ pveInstabilitiesRouter.get(
           .insert({ user_id: userId })
           .select()
           .single();
+
+        if (insertError?.code === "23505") {
+          const { data: existing, error: retryError } = await supabaseAdmin
+            .from("pve_research_stats")
+            .select("*")
+            .eq("user_id", userId)
+            .single();
+
+          if (retryError) throw retryError;
+          return res.json({ stats: existing });
+        }
 
         if (insertError) {
           logger.error("[pve-research] insert failed", insertError);

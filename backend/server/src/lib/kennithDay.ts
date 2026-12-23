@@ -1,9 +1,16 @@
-import { getDeltaPhaseSchedule } from "./deltaTime";
+import { DELTA_CYCLE_MS, getDeltaDay } from "./deltaTime";
 
-// The visible Aliune clock starts at 05:00; midnight is 19 game hours later.
+// The Aliune clock starts at 05:00, five game hours after midnight.
+const KENNITH_OFFSET_MS = (DELTA_CYCLE_MS * 5) / 24;
+
 export function getKennithDay(now = Date.now()) {
-  const cycleMs = getDeltaPhaseSchedule().reduce((sum, phase) => sum + phase.durationMinutes, 0) * 60_000;
-  const offsetMs = cycleMs * 5 / 24;
-  const deltaDay = Math.floor((now + offsetMs) / cycleMs);
-  return { deltaDay, serverNow: now, nextRotationAt: new Date((deltaDay + 1) * cycleMs - offsetMs).toISOString() };
+  const deltaDay = getDeltaDay(now + KENNITH_OFFSET_MS);
+
+  return {
+    deltaDay,
+    serverNow: now,
+    nextRotationAt: new Date(
+      (deltaDay + 1) * DELTA_CYCLE_MS - KENNITH_OFFSET_MS,
+    ).toISOString(),
+  };
 }

@@ -42,15 +42,16 @@ export function createApp() {
 
   app.use("/api/alpha-access", authLimiter, alphaAccessRouter);
   app.use("/api/auth", authLimiter, publicAuthRouter, authRouter);
-  app.use("/api/world", apiLimiter, apiSpeedLimiter, worldRouter);
+
+  app.use("/api", apiLimiter, apiSpeedLimiter);
 
   if (env.NODE_ENV === "development") {
     app.use("/api/debug", requireUser, debugRouter);
   }
+
+  app.use("/api/world", worldRouter);
   app.use(
     "/api",
-    apiLimiter,
-    apiSpeedLimiter,
     (req, res, next) =>
       req.path === "/care/spotlight" ? next() : requireUser(req, res, next),
     apiRouter,
@@ -63,11 +64,16 @@ export function createApp() {
   const frontendDist = path.resolve(__dirname, "../../../frontend/web/dist");
 
   if (fs.existsSync(frontendDist)) {
+    const htmlCache = "no-store, no-cache, must-revalidate";
+    const assetCache = "public, max-age=31536000, immutable";
+
+    // Keep directory index handling for /assets; the general mount disables it.
     app.use(
       "/assets",
       express.static(path.join(frontendDist, "assets"), {
-        immutable: true,
-        maxAge: "1y",
+        setHeaders(res) {
+          res.setHeader("Cache-Control", assetCache);
+        },
       }),
     );
     app.use(
@@ -76,18 +82,12 @@ export function createApp() {
         maxAge: 0,
         setHeaders(res, filePath) {
           if (filePath.endsWith("index.html")) {
-            res.setHeader(
-              "Cache-Control",
-              "no-store, no-cache, must-revalidate",
-            );
+            res.setHeader("Cache-Control", htmlCache);
             return;
           }
 
           if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-            res.setHeader(
-              "Cache-Control",
-              "public, max-age=31536000, immutable",
-            );
+            res.setHeader("Cache-Control", assetCache);
           }
         },
       }),
@@ -102,17 +102,11 @@ export function createApp() {
         return res.status(404).end();
       }
 
-      res.setHeader(
-        "Cache-Control",
-        "no-store, no-cache, must-revalidate, proxy-revalidate",
-      );
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
 
       res.sendFile(path.join(frontendDist, "index.html"), {
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
-        },
+        headers: { "Cache-Control": htmlCache },
       });
     });
   }

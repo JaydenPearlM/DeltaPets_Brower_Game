@@ -28,6 +28,15 @@ interface PhaseDefinition {
 }
 
 const DELTA_CYCLE_MINUTES = 360; // 6 real hours per full Delta day
+export const DELTA_CYCLE_MS = DELTA_CYCLE_MINUTES * 60_000;
+
+export function getDeltaDay(nowMs: number): number {
+  return Math.floor(nowMs / DELTA_CYCLE_MS);
+}
+
+export function getNextDeltaResetMs(nowMs: number): number {
+  return (getDeltaDay(nowMs) + 1) * DELTA_CYCLE_MS;
+}
 
 const PHASES: PhaseDefinition[] = [
   { name: "dawn", durationMinutes: 45, timeOfDay: "day" },
@@ -47,10 +56,8 @@ if (totalMinutes !== DELTA_CYCLE_MINUTES) {
 
 export function getDeltaTime(now: Date = new Date()): DeltaTime {
   const epochMs = now.getTime();
-  const cycleMs = DELTA_CYCLE_MINUTES * 60 * 1000;
-
-  const minuteInCycle = (epochMs % cycleMs) / 60_000;
-  const deltaDay = Math.floor(epochMs / cycleMs);
+  const minuteInCycle = (epochMs % DELTA_CYCLE_MS) / 60_000;
+  const deltaDay = getDeltaDay(epochMs);
 
   let elapsed = 0;
   let currentPhaseIndex = 0;
@@ -87,31 +94,4 @@ export function getDeltaTime(now: Date = new Date()): DeltaTime {
 
 export function getWorldTimeOfDay(now?: Date): DeltaTimeOfDay {
   return getDeltaTime(now).timeOfDay;
-}
-
-export function formatDeltaTime(dt: DeltaTime): string {
-  return (
-    `[deltaTime] phase=${dt.phase} timeOfDay=${dt.timeOfDay} ` +
-    `deltaDay=${dt.deltaDay} minuteInCycle=${dt.minuteInCycle} ` +
-    `nextPhase=${dt.nextPhase} in ~${dt.minutesUntilNextPhase}min`
-  );
-}
-
-export function getDeltaPhaseSchedule(): Array<{
-  phase: DeltaPhase;
-  startsAtMinute: number;
-  durationMinutes: number;
-  timeOfDay: DeltaTimeOfDay;
-}> {
-  let offset = 0;
-  return PHASES.map((p) => {
-    const entry = {
-      phase: p.name,
-      startsAtMinute: offset,
-      durationMinutes: p.durationMinutes,
-      timeOfDay: p.timeOfDay,
-    };
-    offset += p.durationMinutes;
-    return entry;
-  });
 }

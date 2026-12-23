@@ -20,7 +20,17 @@ export function calculateKithStats(base: KithStats, allocations: KithStats,
       throw new Error("This Kith's stat components need review.");
     total[key] = Math.max(key === "spd" ? 1 : 0, base[key] + allocations[key] + modifier + Number(bonus));
   }
-  return { total, hpMax: Math.max(1, total.hp * 2), mpMax: maximumMp(total.mana)! };
+  const mpMax = maximumMp(total.mana);
+
+  if (mpMax === null) {
+    throw new Error("This Kith's Mana needs review.");
+  }
+
+  return {
+    total,
+    hpMax: Math.max(1, total.hp * 2),
+    mpMax,
+  };
 }
 
 export function lowformBaseStats(hatchling: KithStats): KithStats {

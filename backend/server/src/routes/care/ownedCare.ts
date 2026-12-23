@@ -13,6 +13,10 @@ import { calcNewCooldownEndsAtIso, colNameForKey, cooldownsFromPetRow } from "..
 const actionSchema = z.enum(["feed", "clean", "play", "bond", "pet"]);
 export type OwnedCareAction = z.infer<typeof actionSchema>;
 const actionBody = z.object({ action: actionSchema }).strict();
+const emptyActionBody = z.object({}).strict();
+const itemBody = z.object({
+  slug: z.string().min(1).max(100),
+}).strict();
 const numeric = z.number().nullable().optional();
 const petSchema = z.object({
   id: z.string().uuid(),
@@ -26,7 +30,22 @@ const petSchema = z.object({
 }).passthrough();
 const clamp = (value: number, max = 50) => Math.max(0, Math.min(max, value));
 
-export async function performOwnedCare(userId: string, action: OwnedCareAction, itemSlug?: string) {
+type CareItem = ReturnType<typeof getTutorialCare>[number];
+
+export async function performOwnedCare(
+  userId: string,
+  action: OwnedCareAction,
+  itemSlug?: string,
+) {
+  return executeOwnedCare(userId, action, itemSlug);
+}
+
+async function executeOwnedCare(
+  userId: string,
+  action: OwnedCareAction,
+  itemSlug?: string,
+  definition?: CareItem,
+) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const { pet: rawPet, used } = await fetchActivePet(userId);
     if (!rawPet) throw new AppError("No active pet found.", 404);
@@ -37,7 +56,10 @@ export async function performOwnedCare(userId: string, action: OwnedCareAction, 
 
     // Preserve the effects of the actual PetPage actions, including petting decay.
     if (action === "pet") {
-      const current = applyCareDecay(normalizePetForClient(pet));
+      const current = applyCareDecay(
+        normalizePetForClient(pet),
+        nowMs,
+      );
       if (current.ran_away) throw new AppError("Your pet ran away.", 409);
       Object.assign(patch, {
         hunger: current.hunger, clean: current.clean,
@@ -66,7 +88,9 @@ export async function performOwnedCare(userId: string, action: OwnedCareAction, 
     }
 
     if (itemSlug) {
-      const definition = getTutorialCare().find(item => item.slug === itemSlug);
+      definition ??= getTutorialCare().find(
+        item => item.slug === itemSlug,
+      );
       if (!definition) throw new AppError("That item cannot be used for care.", 400);
       // Purchased care applies its existing JSON effects, without legacy action bonuses.
       for (const key of ["hunger", "clean", "happy", "comfort", "rest", "energy", "bond"]) delete patch[key];
@@ -105,13 +129,16 @@ export async function performOwnedCare(userId: string, action: OwnedCareAction, 
 }
 
 export function ownedCareHandler(fixedAction?: OwnedCareAction) {
+  const schema = fixedAction
+    ? emptyActionBody.transform(() => ({ action: fixedAction }))
+    : actionBody;
+
   return async (req: AuthedRequest, res: Response) => {
     if (!req.user?.id) return res.status(401).json({ error: "Unauthorized" });
-    const parsed = (fixedAction ? z.object({}).strict() : actionBody).safeParse(req.body ?? {});
+    const parsed = schema.safeParse(req.body ?? {});
     if (!parsed.success) return res.status(400).json({ error: "Invalid care action body." });
     try {
-      const action = fixedAction ?? actionBody.parse(parsed.data).action;
-      return res.json(await performOwnedCare(req.user.id, action));
+      return res.json(await performOwnedCare(req.user.id, parsed.data.action));
     } catch (error) {
       return res.status(error instanceof AppError ? error.statusCode : 500).json({
         error: error instanceof AppError ? error.message : "Failed to perform care action.",
@@ -122,12 +149,17 @@ export function ownedCareHandler(fixedAction?: OwnedCareAction) {
 
 export async function ownedItemCareHandler(req: AuthedRequest, res: Response) {
   if (!req.user?.id) return res.status(401).json({ error: "Unauthorized" });
-  const parsed = z.object({ slug: z.string().min(1).max(100) }).strict().safeParse(req.body);
+  const parsed = itemBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Choose an owned care item." });
   try {
     const item = getTutorialCare().find(item => item.slug === parsed.data.slug);
     if (!item) return res.status(400).json({ error: "That item cannot be used for care." });
-    return res.json(await performOwnedCare(req.user.id, item.effects.clean ? "clean" : "play", item.slug));
+    return res.json(await executeOwnedCare(
+      req.user.id,
+      item.effects.clean ? "clean" : "play",
+      item.slug,
+      item,
+    ));
   } catch (error) {
     return res.status(error instanceof AppError ? error.statusCode : 503).json({
       error: error instanceof AppError ? error.message : "Item care is unavailable. Please try again later.",

@@ -4,11 +4,11 @@ import { findCharacterProfileBySpeciesId } from "../../shared/pets/characterProf
 import { speciesSkill } from "../../battle/speciesSkills";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { AppError } from "../../lib/AppError";
+import { combatRoleSchema } from "./contracts";
 
 export const skillMilestones = [2, 5, 8, 11, 14, 17, 20, 23, 26, 30] as const;
-const roleSchema = z.enum(["tank", "healer", "dps", "sorcerer"]);
 const candidateSchema = z.object({ name: z.string(), description: z.string(), element: z.string(),
-  role: roleSchema, proposed_unlock_level: z.number().int() });
+  role: combatRoleSchema, proposed_unlock_level: z.number().int() });
 export type SkillPet = { id: string; species: string | null; line: string; level: number; stage: string; ran_away: boolean };
 
 /** Learning metadata only. Never imports review proposals or approves combat effects. */
@@ -109,14 +109,16 @@ export function skillState(pet: SkillPet, learned: LearnedSkill[], claims: Skill
 }
 
 export async function readSkillState(pet: SkillPet) {
-  const [learned, claims, definitions] = await Promise.all([
-    supabaseAdmin.from("pet_skills").select("skill_id,equipped,equipped_slot,unlocked_at").eq("pet_id", pet.id),
+  const [learned, claims] = await Promise.all([
+    supabaseAdmin.from("pet_skills")
+      .select("skill_id,equipped,equipped_slot,unlocked_at,definition:skill_defs(id,slug,name,description,required_level,requirements)")
+      .eq("pet_id", pet.id),
     supabaseAdmin.from("pet_skill_milestone_claims").select("skill_id,milestone_key,config_version,eligible_choices,equipment_decision,equipment_decision_slot").eq("pet_id", pet.id),
-    supabaseAdmin.from("skill_defs").select("id,slug,name,description,required_level,requirements"),
   ]);
-  for (const result of [learned, claims, definitions]) if (result.error) failure(result.error);
-  return skillState(pet, parse(z.array(learnedSchema), learned.data), parse(z.array(claimSchema), claims.data),
-    parse(z.array(definitionSchema), definitions.data));
+  for (const result of [learned, claims]) if (result.error) failure(result.error);
+  const rows = parse(z.array(learnedSchema.extend({ definition: definitionSchema.nullable() })), learned.data);
+  return skillState(pet, rows, parse(z.array(claimSchema), claims.data),
+    rows.flatMap(row => row.definition ? [row.definition] : []));
 }
 
 export async function learnSkill(userId: string, pet: SkillPet, slug: string) {
@@ -132,7 +134,9 @@ export async function learnSkill(userId: string, pet: SkillPet, slug: string) {
 }
 
 export async function decideEquipment(userId: string, pet: SkillPet, input: unknown) {
-  if ((pet.stage === "egg" || pet.stage === "pre_hatchling")) failure({ message: "SKILL_INELIGIBLE" });
+  if (pet.stage === "egg" || pet.stage === "pre_hatchling" || pet.ran_away) {
+    failure({ message: "SKILL_INELIGIBLE" });
+  }
   const body = z.object({ milestoneKey: z.string().refine(v => skillMilestones.some(l => v === `level-${l}`)),
     slot: z.number().int().min(1).max(4).nullable() }).strict().parse(input);
   const result = await supabaseAdmin.rpc("resolve_species_skill_equipment", {

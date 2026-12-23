@@ -38,7 +38,6 @@ inventoryRouter.get("/", async (req: AuthedRequest, res: Response) => {
           qty,
           updated_at,
           item_defs (
-            id,
             slug,
             name,
             type,
@@ -55,7 +54,13 @@ inventoryRouter.get("/", async (req: AuthedRequest, res: Response) => {
     if (error) throw error;
 
     const equipment = await getEquipmentState(userId);
-    const reserved = [...equipment.wardrobe, ...equipment.relics.map(item => item.slug)];
+    const reserved = new Map<string, number>();
+    for (const slug of [
+      ...equipment.wardrobe,
+      ...equipment.relics.map(item => item.slug),
+    ]) {
+      reserved.set(slug, (reserved.get(slug) ?? 0) + 1);
+    }
     const items = (data ?? [])
       .filter((row: any) => row.item_defs)
       .map((row: any) => ({
@@ -67,8 +72,8 @@ inventoryRouter.get("/", async (req: AuthedRequest, res: Response) => {
         stackLimit: row.item_defs.stack_limit,
         effects: row.item_defs.effects,
         qty: row.qty,
-        availableQty: Math.max(0, row.qty - reserved.filter(slug => slug === row.item_defs.slug).length),
-        equippedQty: reserved.filter(slug => slug === row.item_defs.slug).length,
+        availableQty: Math.max(0, row.qty - (reserved.get(row.item_defs.slug) ?? 0)),
+        equippedQty: reserved.get(row.item_defs.slug) ?? 0,
         updatedAt: row.updated_at,
       }));
 
@@ -88,11 +93,11 @@ inventoryRouter.get("/", async (req: AuthedRequest, res: Response) => {
         crystals: wallet?.crystals ?? 0,
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error("[inventory] failed to load inventory", err);
     return res
       .status(500)
-      .json({ error: err?.message ?? "Failed to load inventory." });
+      .json({ error: "Failed to load inventory." });
   }
 });
 

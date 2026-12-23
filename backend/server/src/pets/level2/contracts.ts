@@ -64,14 +64,14 @@ export function allocationCost(input: unknown, unspent: number, alreadySpent: nu
 }
 
 // Starter accumulated allocation; authoritative entitlement checks remain in the RPC.
-const starterPoints = z.number().int().min(0).max(58);
+const starterPoints = z.number().int().min(0).max(29);
 export const starterAllocationRequestSchema = z.object({
   requestId: z.uuid(),
   allocation: z.object({ hp: starterPoints, atk: starterPoints, magi: starterPoints,
     def: starterPoints, spd: starterPoints, mana: starterPoints }).strict().refine(value => {
       const total = statKeys.reduce((sum, key) => sum + value[key], 0);
-      return total >= 1 && total <= 58;
-    }, "Spend between one and 58 earned starter points"),
+      return total >= 1 && total <= 29;
+    }, "Spend between one and 29 earned starter points"),
 }).strict();
 
 export function allocationHistoryStatus(level: number, unspent: number,

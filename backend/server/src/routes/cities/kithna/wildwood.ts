@@ -220,7 +220,7 @@ wildwoodRouter.post(
             ignoreDuplicates: true,
           },
         )
-        .select("status, progress, target")
+        .select("status")
         .maybeSingle();
 
       if (error) {
@@ -342,7 +342,7 @@ wildwoodRouter.post(
             ignoreDuplicates: true,
           },
         )
-        .select("status, progress, target")
+        .select("status")
         .maybeSingle();
 
       if (error) {
@@ -414,7 +414,8 @@ wildwoodRouter.post(
           reward_claimed_at: completedAt,
         })
         .eq("user_id", userId)
-        .eq("quest_key", ASSANTI_FOOD_QUEST_KEY);
+        .eq("quest_key", ASSANTI_FOOD_QUEST_KEY)
+        .eq("status", quest.status);
 
       if (updateError) {
         throw updateError;

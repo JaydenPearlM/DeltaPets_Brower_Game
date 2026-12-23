@@ -1,3 +1,5 @@
+import { fetchPassiveEffects } from "../../routePets/petsStats";
+import { HATCH_CORRUPTION_ROLL_MAX } from "../../../shared/pets/eggCorruption";
 import { calculateKithStats } from "../../../shared/pets/statCalculation";
 import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
@@ -54,7 +56,10 @@ export async function buildRegistryCandidate(egg: EggRow) {
   const signal = await fetchCurrentAliuneHatchSignal(new Date().toISOString());
   const lossChance = isMysteryEggProtected(egg) || legendary || egg.is_favorite
     ? 0 : getEggLossChancePermille(signal);
-  if (lossChance > 0 && randomInt(1000) < lossChance) return null;
+  if (
+    lossChance > 0 &&
+    randomInt(HATCH_CORRUPTION_ROLL_MAX) < lossChance
+  ) return null;
   const iv = egg.egg_iv ?? rollIV(allocation);
   if (sumStats(iv) !== allocation) throw new Error("Invalid hatch stat roll.");
   let personalityId = egg.personality_id;
@@ -76,14 +81,7 @@ export async function buildRegistryCandidate(egg: EggRow) {
   }
   const strengths = sanitizeGrowthStrongStats(egg.growth_strong_stats);
   const weakness = sanitizeGrowthWeakStat(egg.growth_weak_stat);
-  let effects: Record<string, unknown> = {};
-  if (passiveId || passiveKey) {
-    let query = supabaseAdmin.from("passive_traits").select("effects").eq("is_active", true);
-    query = passiveId ? query.eq("id", passiveId) : query.eq("key", passiveKey);
-    const { data, error } = await query.maybeSingle();
-    if (error) throw error;
-    if (data?.effects && typeof data.effects === "object" && !Array.isArray(data.effects)) effects = data.effects;
-  }
+  const effects = await fetchPassiveEffects(passiveId, passiveKey);
   const calculated = calculateKithStats(base, iv, strengths, weakness || null, effects, !isVoidborneLine(line));
   const { total, hpMax: hp } = calculated;
   return { base, iv, raw_stats: total, pet: {
@@ -112,17 +110,29 @@ export async function processRegistryAdoptionQueue() {
 }
 
 export function startRegistryAdoptionScheduler() {
-  let working = false;
-  const check = async () => {
-    if (working) return;
-    working = true;
-    try { await processRegistryAdoptionQueue(); }
-    catch (error) { logger.error("[registry/adoption-worker] generation failed", error); }
-    finally { working = false; }
+  let active: Promise<void> | undefined;
+  let stopped = false;
+
+  const check = () => {
+    if (stopped || active) return;
+
+    active = processRegistryAdoptionQueue()
+      .catch((error) => {
+        logger.error("[registry/adoption-worker] generation failed", error);
+      })
+      .finally(() => {
+        active = undefined;
+      });
   };
+
   // DB time/state decides eligibility, including across restarts/multiple servers.
-  void check();
-  const timer = setInterval(() => void check(), 60_000);
+  check();
+  const timer = setInterval(check, 60_000);
   timer.unref();
-  return () => clearInterval(timer);
+
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+    return active ?? Promise.resolve();
+  };
 }

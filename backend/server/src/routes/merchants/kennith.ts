@@ -3,7 +3,7 @@ import { requireUser, type AuthedRequest } from "../../middleware/auth";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { getKennithDay } from "../../lib/kennithDay";
 import { z } from "zod";
-import { kennithDailyStock, kennithTradeCatalog } from "../../lib/kennithStock";
+import { getKennithStockSnapshot } from "../../lib/kennithStock";
 import { logger } from "../../lib/logger";
 
 export const kennithRouter = Router();
@@ -59,8 +59,7 @@ kennithRouter.get("/stock", requireUser, async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const timing = getKennithDay();
-    const seed = kennithDailyStock(timing.deltaDay);
-    const catalog = kennithTradeCatalog();
+    const { seed, catalog } = getKennithStockSnapshot(timing.deltaDay);
     const { data, error } = await supabaseAdmin.rpc("get_kennith_stock", {
       p_delta_day: timing.deltaDay, p_seed: seed,
     });
@@ -89,8 +88,7 @@ kennithRouter.post("/trade", requireUser, async (req: AuthedRequest, res) => {
     const { deltaDay } = getKennithDay();
     if (parsed.data.deltaDay !== deltaDay)
       return res.status(409).json({ error: "The Aliune day changed. Refresh the shop." });
-    const seed = kennithDailyStock(deltaDay);
-    const catalog = kennithTradeCatalog();
+    const { seed, catalog } = getKennithStockSnapshot(deltaDay);
     const legacyPurchase = "quantity" in parsed.data.lines[0];
     if (parsed.data.lines.some(line => !(legacyPurchase ? seed : catalog).some(item => item.slug === line.slug && item.category === line.category)))
       return res.status(400).json({ error: "That item is not available today." });

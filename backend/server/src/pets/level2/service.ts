@@ -82,16 +82,14 @@ export async function resolveSkillEquipment(userId: string, petId: string, input
 }
 
 export async function allocateLevel2(userId: string, petId: string, input: unknown) {
-  const parsed = starterAllocationRequestSchema.refine(body => statKeys.reduce((sum,key)=>sum+body.allocation[key],0)<=29,
-    "Cannot allocate more than 29 earned points").parse(input);
+  const body = starterAllocationRequestSchema.parse(input);
   const pet = await ownedPet(userId, petId);
-  const body = parsed;
   if (!allocationEligible(pet)) throw new AppError("Stat allocation is not enabled for this Kith.",409,"L2_INELIGIBLE");
   const result = await supabaseAdmin.rpc("allocate_level2_stats", {
     p_user_id: userId, p_pet_id: petId, p_request_id: body.requestId, p_allocation: body.allocation,
   });
   if (result.error) databaseFailure(result.error);
-  return parseDatabase(z.object({ request_id: z.uuid(), pet_id: z.uuid(), spent: z.number().int().min(1).max(58),
+  return parseDatabase(z.object({ request_id: z.uuid(), pet_id: z.uuid(), spent: z.number().int().min(1).max(29),
     unspent_points: z.number().int().nonnegative(), hp_max: z.number().int().positive(),
     hp_cur: z.number().int().nonnegative(), atk: z.number().int().nonnegative(), magi: z.number().int().nonnegative(),
     def: z.number().int().nonnegative(), spd: z.number().int().nonnegative(), mana: z.number().int().nonnegative(),

@@ -255,6 +255,12 @@ async function getOrCreateWallet(userId: string): Promise<WalletView> {
     .select("dots")
     .maybeSingle();
 
+  if (createError?.code === "23505") {
+    const existing = await supabaseAdmin.from("wallets").select("dots").eq("user_id", userId).single();
+    if (existing.error) throw existing.error;
+    return normalizeWallet(existing.data);
+  }
+
   if (createError) {
     throw createError;
   }
@@ -365,12 +371,12 @@ meRouter.get("/me", requireUser, async (req: AuthedRequest, res: Response) => {
 
     if (pErr) {
       logger.error("[GET /api/me] profile error:", pErr);
-      return res.status(500).json({ error: pErr.message });
+      return res.status(500).json({ error: "Failed to load player profile." });
     }
 
     if (petErr) {
       logger.error("[GET /api/me] pet error:", petErr);
-      return res.status(500).json({ error: petErr.message });
+      return res.status(500).json({ error: "Failed to load player profile." });
     }
 
     return res.json({
@@ -431,17 +437,17 @@ meRouter.get(
 
       if (pErr) {
         logger.error("[GET /api/me/intro] profile query failed:", pErr);
-        return res.status(500).json({ error: pErr.message });
+        return res.status(500).json({ error: "Failed to load introduction status." });
       }
 
       if (eErr) {
         logger.error("[GET /api/me/intro] egg query failed:", eErr);
-        return res.status(500).json({ error: eErr.message });
+        return res.status(500).json({ error: "Failed to load introduction status." });
       }
 
       if (petErr) {
         logger.error("[GET /api/me/intro] hatched pet query failed:", petErr);
-        return res.status(500).json({ error: petErr.message });
+        return res.status(500).json({ error: "Failed to load introduction status." });
       }
 
       const intro_seen =
@@ -491,7 +497,7 @@ meRouter.post(
 
       if (error) {
         logger.error("[POST /api/me/intro/seen] upsert failed:", error);
-        return res.status(500).json({ error: error.message });
+        return res.status(500).json({ error: "Failed to mark the intro as seen." });
       }
 
       return res.json({
@@ -535,7 +541,7 @@ meRouter.get(
           "[GET /api/me/starter-cleanup] profile query failed:",
           error,
         );
-        return res.status(500).json({ error: error.message });
+        return res.status(500).json({ error: "Failed to load the starter cleanup notice." });
       }
 
       return res.json({
@@ -585,7 +591,7 @@ meRouter.post(
           "[POST /api/me/starter-cleanup/seen] profile update failed:",
           error,
         );
-        return res.status(500).json({ error: error.message });
+        return res.status(500).json({ error: "Failed to mark the starter cleanup notice as seen." });
       }
 
       return res.json({
