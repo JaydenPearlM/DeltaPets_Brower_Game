@@ -12,6 +12,7 @@ import {
   rememberSelfAwareVisit,
 } from "../selfAware/selfAware";
 import { getStarterPortrait } from "@/kith/registry/starterPortraits";
+import { preHatchlingDisplay } from "@/kith/registry/preHatchlingPortraits";
 import { getKithnaPortrait } from "@/kith/registry/kithnaPortraits";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -193,9 +194,11 @@ function getDisplayedMutationTraits(
 }
 
 function getPreviewUrl(pet: PetRecord) {
+  const pre = preHatchlingDisplay(pet.stage, pet.line ?? pet.element);
+  if (pre) return pre.portrait;
   return (
     getStarterPortrait(pet.species, pet.stage) ||
-    getKithnaPortrait(pet.species) ||
+    getKithnaPortrait(pet.species, pet.stage) ||
     getKithnaPortrait(pet.name) ||
     pet.portrait_url ||
     pet.sprite_url ||

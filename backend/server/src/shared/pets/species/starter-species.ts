@@ -126,7 +126,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
     evolution: {
       egg: PRISMATIC_EGG_NAME,
       hatchling: "Mizu",
-      lowform: "Mizule",
+      lowform: "Mizulite",
       highform: "Zulelon",
       legion: "Aquilyth",
       mythical_legendary: null,
@@ -168,7 +168,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
     evolution: {
       egg: PRISMATIC_EGG_NAME,
       hatchling: "Twiglet",
-      lowform: "Rootle",
+      lowform: "Treeflip",
       highform: "Radaroot",
       legion: "Roovine",
       mythical_legendary: null,
@@ -189,7 +189,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
     evolution: {
       egg: PRISMATIC_EGG_NAME,
       hatchling: "Wistpip",
-      lowform: "Zephyx",
+      lowform: "Wimora",
       highform: "Phyxlion",
       legion: "Phyxion",
       mythical_legendary: null,
@@ -231,7 +231,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
     evolution: {
       egg: PRISMATIC_EGG_NAME,
       hatchling: "Volb",
-      lowform: "Voltlet",
+      lowform: "Voltaire",
       highform: "Tovote",
       legion: "Voltaris",
       mythical_legendary: null,
@@ -275,7 +275,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
     evolution: {
       egg: PRISMATIC_EGG_NAME,
       hatchling: "Espyr",
-      lowform: "Esperion",
+      lowform: "Esperia",
       highform: "Nightmareimp",
       legion: "Espereonite",
       mythical_legendary: null,
@@ -299,7 +299,7 @@ export const SHARED_SPECIES: SharedSpecies[] = [
     evolution: {
       egg: PRISMATIC_EGG_NAME,
       hatchling: "Espyr",
-      lowform: "Esperion",
+      lowform: "Espyrian",
       highform: "Shadeclaw",
       legion: "Nightvielclaw",
       mythical_legendary: null,

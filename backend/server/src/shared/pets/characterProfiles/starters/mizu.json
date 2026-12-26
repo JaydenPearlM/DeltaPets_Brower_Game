@@ -1417,7 +1417,7 @@
         "implementation_approved": false,
         "combat_enabled": false,
         "automatic_grant": false,
-        "notes": "Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3. MAGI controls magical power; special skills require approved MP costs; physical basic attacks are free. Proposed numeric effects and costs remain null. All listed names/milestones remain proposals, not runtime definitions. Design Lowform Mizulite uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_mizulite.png. Live registry still uses Mizule; runtime mapping unchanged.",
+        "notes": "Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3. MAGI controls magical power; special skills require approved MP costs; physical basic attacks are free. Proposed numeric effects and costs remain null. All listed names/milestones remain proposals, not runtime definitions. Design Lowform Mizulite uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_mizulite.png.",
         "selection_count": 1,
         "selection_method": "player_choice",
         "display_role_labels": false,

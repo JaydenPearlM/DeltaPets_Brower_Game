@@ -47,7 +47,8 @@ export async function rollEggPassiveTrait(): Promise<PassiveTraitRoll | null> {
     .select("id,key,rarity")
     .eq("is_active", true);
 
-  if (error || !data?.length) return null;
+  if (error) throw error;
+  if (!data?.length) return null;
 
   return data[cryptoRandomInt(0, data.length)] as PassiveTraitRoll;
 }

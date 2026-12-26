@@ -1116,3 +1116,15 @@
   font-size: 0.8rem;
   color: #adc8dc;
 }
+
+@media (max-width: 480px) {
+  .ww-workspace:not(.ww-workspace--battle) .ww-skills-panel :is(.skillChamberControlsRow, .pve-controls fieldset) {
+    display: none;
+  }
+  .ww-workspace:not(.ww-workspace--battle) .ww-skills-panel .skillChamberCommandOrb {
+    display: none;
+  }
+  .ww-workspace:not(.ww-workspace--battle) .ww-skills-panel .skillChamberCommandPanel {
+    display: block;
+  }
+}

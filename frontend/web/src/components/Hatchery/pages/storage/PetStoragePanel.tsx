@@ -23,6 +23,7 @@ import dawnshardEggPng from "@/kith/assets/eggs/eggs/light_egg/light_normal.png"
 import eclipseEggPng from "@/kith/assets/eggs/eggs/eclipse_egg/eclipse_normal.png";
 import voidborneEggPng from "@/kith/assets/eggs/eggs/Voidborne_egg/voidborne_normal.png";
 import { getStarterPortrait } from "@/kith/registry/starterPortraits";
+import { preHatchlingDisplay } from "@/kith/registry/preHatchlingPortraits";
 import { getKithnaPortrait } from "@/kith/registry/kithnaPortraits";
 import "./PetStoragePanel.css";
 
@@ -171,6 +172,10 @@ function StoragePetStatsTooltip(props: { pet: StoragePet }) {
   );
 }
 
+function storageName(pet: StoragePet) {
+  return preHatchlingDisplay(pet.stage, pet.line)?.name ?? pet.name?.trim();
+}
+
 function StoragePetCard(props: {
   pet: StoragePet;
   isDragging: boolean;
@@ -216,9 +221,11 @@ function StoragePetCard(props: {
     ? rarity.charAt(0).toUpperCase() + rarity.slice(1)
     : null;
 
-  const petPortrait =
+  const pre = preHatchlingDisplay(pet.stage, pet.line);
+  const displayName = storageName(pet);
+  const petPortrait = pre ? pre.portrait :
     getStarterPortrait(pet.species, pet.stage) ||
-    getKithnaPortrait(pet.species) ||
+    getKithnaPortrait(pet.species, pet.stage) ||
     getKithnaPortrait(pet.name) ||
     getStarterPortrait(pet.name) ||
     pet.portrait_url ||
@@ -261,7 +268,7 @@ function StoragePetCard(props: {
         disabled={favoriteBusy || pet.is_favorite === undefined}
         aria-pressed={pet.is_favorite === true}
         aria-label={pet.is_favorite === undefined ? "Favorite status unavailable" :
-          `${pet.is_favorite ? "Unfavorite" : "Favorite"} ${pet.name?.trim() || "Kith"}`}
+          `${pet.is_favorite ? "Unfavorite" : "Favorite"} ${displayName || "Kith"}`}
         title={pet.is_favorite ? "Favorited and protected" : "Favorite to protect this Kith"}
         onClick={(event) => {
           event.stopPropagation();
@@ -290,11 +297,11 @@ function StoragePetCard(props: {
             <img
               className="storagePetPortrait"
               src={petPortrait || velunePng}
-              alt={pet.name?.trim() || "Stored pet"}
+              alt={displayName || "Stored pet"}
             />
           ) : (
             <div className="storagePetOrbInner">
-              {pet.name?.trim()?.charAt(0).toUpperCase() || "D"}
+              {displayName?.charAt(0).toUpperCase() || "D"}
             </div>
           )}
         </div>
@@ -303,7 +310,7 @@ function StoragePetCard(props: {
           <div className="storagePetName">
             {isEgg
               ? formatStorageName(eggIdentity!.label)
-              : pet.name?.trim() || "Unnamed Delta"}
+              : displayName || "Unnamed Delta"}
           </div>
 
           {!isVelune && rarityLabel ? (
@@ -395,7 +402,7 @@ export function PetStoragePanel(props: PetStoragePanelProps) {
 
     return pets.filter((pet) => {
       const haystack = [
-        pet.name ?? "",
+        storageName(pet) ?? "",
         pet.stage ?? "",
         pet.line ?? "",
         pet.location ?? "",
@@ -689,13 +696,13 @@ export function PetStoragePanel(props: PetStoragePanelProps) {
             className="mobilePetActionMenu dp-blue-grid-panel"
             role="dialog"
             aria-modal="true"
-            aria-label={`Move ${mobilePetAction.pet.name?.trim() || "pet"}`}
+            aria-label={`Move ${storageName(mobilePetAction.pet) || "pet"}`}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mobilePetActionHeader">
               <div>
                 <div className="mobilePetActionTitle">
-                  {mobilePetAction.pet.name?.trim() || "Unnamed Delta"}
+                  {storageName(mobilePetAction.pet) || "Unnamed Delta"}
                 </div>
                 <div className="mobilePetActionSubtext">
                   Choose where this pet should go.

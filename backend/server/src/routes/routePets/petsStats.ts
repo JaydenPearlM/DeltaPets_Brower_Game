@@ -2,7 +2,7 @@
 
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import type { BaseStatsTemplate } from "./petsType";
-import { calculateKithStats } from "../../shared/pets/statCalculation";
+import { calculateKithStats, KITH_STATS } from "../../shared/pets/statCalculation";
 import { isVoidborneLine } from "../../shared/pets/species/voidborne";
 
 /** Shape of a row from the pet_stats table */
@@ -174,7 +174,10 @@ function totalPoints(base: ReturnType<typeof mapBase>, alloc: AllocRow,
 }
 
 // The caller supplies only team members from the owner-filtered pets query.
-export async function fetchTeamPoints(pets: StatPet[]) {
+export async function fetchTeamPoints(
+  pets: StatPet[],
+  options: { requireHatchAllocation?: boolean } = {},
+) {
   const points = new Map<string, ReturnType<typeof totalPoints>>();
   if (!pets.length) return points;
   const ids = pets.map(p => p.id);
@@ -183,7 +186,7 @@ export async function fetchTeamPoints(pets: StatPet[]) {
       .select("pet_id, base_hp, base_atk, base_magi, base_def, base_spd, base_mana, base_total")
       .in("pet_id", ids),
     supabaseAdmin.from("pet_stat_allocations")
-      .select("pet_id, hp, atk, magi, def, spd, mana", { count: "exact" })
+      .select("pet_id, level, hp, atk, magi, def, spd, mana", { count: "exact" })
       .in("pet_id", ids).gte("level", 1),
     activeEffects("id", pets.flatMap(p => p.passive_trait_id ? [p.passive_trait_id] : [])),
     activeEffects("key", pets.flatMap(p => !p.passive_trait_id && p.passive_trait_key ? [p.passive_trait_key] : [])),
@@ -197,7 +200,18 @@ export async function fetchTeamPoints(pets: StatPet[]) {
     const matches = (bases.data ?? []).filter(row => row.pet_id === pet.id);
     if (matches.length > 1) throw new Error("Duplicate team base stats.");
     if (!matches.length) continue;
-    const alloc = sumAllocations(rows.filter(row => row.pet_id === pet.id));
+    const petRows = rows.filter(row => row.pet_id === pet.id);
+    if (options.requireHatchAllocation) {
+      // Legacy PvE must not construct a unit from missing or partial components.
+      if (petRows.filter(row => row.level === 1).length !== 1) continue;
+      const base = matches[0];
+      if (KITH_STATS.some(key => {
+        const value = base[`base_${key}` as const];
+        return !Number.isSafeInteger(value) || value < 0 ||
+          petRows.some(row => !Number.isSafeInteger(row[key]) || row[key] < 0);
+      })) continue;
+    }
+    const alloc = sumAllocations(petRows);
     const effects = pet.passive_trait_id ? byId.get(pet.passive_trait_id) : byKey.get(pet.passive_trait_key ?? "");
     points.set(pet.id, totalPoints(mapBase(matches[0]), alloc, pet, effects ?? {}));
   }

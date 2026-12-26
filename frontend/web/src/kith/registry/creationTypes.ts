@@ -13,13 +13,7 @@ export type ElementLine =
   | "light"
   | "shadow";
 
-export type PetStage =
-  | "egg"
-  | "hatchling"
-  | "lowform"
-  | "highform"
-  | "legion"
-  | "mythical_legendary";
+export type { PetStage } from "@shared/types/petStages";
 
 export type BaseStats = Stats & {
   base_total: number;

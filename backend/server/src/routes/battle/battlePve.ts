@@ -7,6 +7,8 @@ import { requireUser, type AuthedRequest } from "../../middleware/auth";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { logger } from "../../lib/logger";
 import { VELUNE } from "../../shared/pets/species/legendary-species";
+import { findPetSpeciesById } from "../../shared/pets/species/all-species";
+import { fetchTeamPoints } from "../routePets/petsStats";
 
 type BattleElement =
   | "fire"
@@ -370,27 +372,25 @@ function createEnemyTeam(playerLevelAverage: number): BattleUnit[] {
   ];
 }
 
-function normalizePetToBattleUnit(pet: any, index: number): BattleUnit {
-  const hpMax = Number(pet.hp_max ?? pet.hpMax ?? 30);
-  const hpCur = Number(pet.hp_cur ?? pet.hpCur ?? hpMax);
-  const rawElement = String(pet.line ?? "fire");
-  const element = ELEMENTS.includes(rawElement as BattleElement)
-    ? (rawElement as BattleElement)
-    : "fire";
-
+function normalizePetToBattleUnit(
+  pet: { id: string; name: string | null; level: number; hp_cur: number },
+  index: number,
+  element: BattleElement,
+  points: { hp_display: number; total: Pick<BattleUnit, "atk" | "def" | "spd" | "magi"> },
+): BattleUnit {
   return {
     id: `player-${index + 1}-${pet.id}`,
     sourcePetId: pet.id,
     side: "player",
     name: pet.name ?? `Kith ${index + 1}`,
     element,
-    level: Number(pet.level ?? 1),
-    hpMax,
-    hpCur: clampHp(hpCur, hpMax),
-    atk: Number(pet.atk ?? 5),
-    def: Number(pet.def ?? 5),
-    spd: Number(pet.spd ?? 5),
-    magi: Number(pet.magi ?? 5),
+    level: pet.level,
+    hpMax: points.hp_display,
+    hpCur: clampHp(pet.hp_cur, points.hp_display),
+    atk: points.total.atk,
+    def: points.total.def,
+    spd: points.total.spd,
+    magi: points.total.magi,
     turnMeter: 0,
     guarding: false,
     status: {},
@@ -431,7 +431,7 @@ battlePveRouter.post(
       const { data: pets, error } = await supabaseAdmin
         .from("pets")
         .select(
-          "id, name, stage, ran_away, level, atk, def, spd, hp_max, hp_cur, magi, line, species",
+          "id, name, stage, ran_away, level, hp_cur, line, species, passive_trait_id, passive_trait_key, growth_strong_stats, growth_weak_stat",
         )
         .eq("user_id", userId)
         .in("id", petIds);
@@ -482,7 +482,26 @@ battlePveRouter.post(
         }
       }
 
-      const playerTeam = pets.map(normalizePetToBattleUnit);
+      const elements: BattleElement[] = [];
+      for (const pet of pets) {
+        const species = findPetSpeciesById(pet.species);
+        const element = ELEMENTS.find(line => line === pet.line);
+        if (!species || !element || element !== ("line" in species ? species.line : species.primaryElement)) {
+          return res.status(409).json({ error: "A Kith has an unsupported battle element." });
+        }
+        elements.push(element);
+      }
+
+      const pointsByPet = await fetchTeamPoints(pets, { requireHatchAllocation: true });
+      const playerTeam: BattleUnit[] = [];
+      for (const [index, pet] of pets.entries()) {
+        const points = pointsByPet.get(pet.id);
+        if (!points || !Number.isSafeInteger(pet.hp_cur) || pet.hp_cur < 0 ||
+            !Number.isSafeInteger(pet.level) || pet.level < 1 || pet.level > 30) {
+          return res.status(409).json({ error: "A Kith has incomplete battle statistics." });
+        }
+        playerTeam.push(normalizePetToBattleUnit(pet, index, elements[index], points));
+      }
       const avgLevel = Math.max(
         1,
         Math.round(

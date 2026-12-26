@@ -43,14 +43,14 @@
   },
 
   "evolution": {
-    "hatchling": "Clodian",
-    "lowform": "Clodian",
-    "highform": "Clodian",
-    "legion": "Clodian",
+    "hatchling": "Clodion",
+    "lowform": "Clodzite",
+    "highform": "Clodion",
+    "legion": "Clodion",
     "mythical_legendary": null,
 
     "line_finalized": false,
-    "factory_default_note": "In kithna-species.ts, lowform, highform, and legion currently default to the hatchling because no later forms have been defined yet."
+    "factory_default_note": "Lowform is named but locked. Highform and Legion retain the hatchling name as a placeholder."
   },
 
   "lore": {
@@ -59,10 +59,10 @@
     "summary": "",
 
     "species_locked_facts": [
-      "Clodian are Storm-element Kith.",
-      "Clodian are a wild Kithna species.",
-      "Clodian currently appear during the day in Kithna.",
-      "Clodian currently use the balanced Kithna egg stat spread."
+      "Clodion are Storm-element Kith.",
+      "Clodion are a wild Kithna species.",
+      "Clodion currently appear during the day in Kithna.",
+      "Clodion currently use the balanced Kithna egg stat spread."
     ]
   },
 
@@ -84,7 +84,7 @@
       "current_needs"
     ],
 
-    "individuality_rule": "Two Clodian of the same species are not required to share personality, temperament, affection style, social behavior, preferences, fears, habits, or reactions.",
+    "individuality_rule": "Two Clodion of the same species are not required to share personality, temperament, affection style, social behavior, preferences, fears, habits, or reactions.",
 
     "self_awareness": {
       "recognizes_self_as_individual": true,
@@ -131,7 +131,7 @@
       "impulsiveness"
     ],
 
-    "behavior_rule": "Personality rolls change how this individual Clodian expresses an intent. They do not change the underlying biological need.",
+    "behavior_rule": "Personality rolls change how this individual Clodion expresses an intent. They do not change the underlying biological need.",
 
     "examples": {
       "grumpy": {
@@ -221,7 +221,7 @@
     "mood_can_influence_experience": true,
     "personality_can_influence_experience": true,
 
-    "discovery_rule": "Repeated experiences gradually establish the individual Clodian's preferences rather than assigning universal species favorites."
+    "discovery_rule": "Repeated experiences gradually establish the individual Clodion's preferences rather than assigning universal species favorites."
   },
 
   "relationship": {
@@ -513,7 +513,7 @@
 
     "high_bond_does_not_remove_personality": true,
 
-    "rule": "High bond can increase trust and willingness, but does not force an individual Clodian to become cheerful, social, affectionate, energetic, or obedient."
+    "rule": "High bond can increase trust and willingness, but does not force an individual Clodion to become cheerful, social, affectionate, energetic, or obedient."
   },
 
   "bond_behavior": {
@@ -847,8 +847,8 @@
   "progression": {
     "contract_version": 1,
     "status": "PROPOSED",
-    "species_definition_is_authoritative_for_base_stats": null,
-    "base_stats_reference": "Profile and registry egg stats differ; preserve both pending an explicit source-of-truth decision. Intended display Clodion; legacy filename, ID and evolution Clodian preserved. Confirmed daytime encounter; existing daytime spawn rules remain unchanged.",
+    "species_definition_is_authoritative_for_base_stats": false,
+    "base_stats_reference": "Profile egg stats are reference-only; live kithna-species.ts remains authoritative. The display name is Clodion. Keep the legacy filename and species ID. Confirmed daytime encounter; existing daytime spawn rules remain unchanged.",
     "preserve_existing_hatch_bonus_and_individual_stat_rolls": true,
     "experience": {
       "progression_group": "species_specific",

@@ -50,7 +50,7 @@ export default function PveBattle({
     (p) => p.id === battle.activeParticipantId,
   );
   const progression = useKithProgression(actor?.sourcePetId ?? actor?.id,
-    !!actor && ["light_starter","kithna_clodian"].includes(actor.speciesId));
+    actor?.side === "player" && battle.status === "active");
   const learnedSkills = progression.state?.combatSkills ?? [];
   const learnedCommand = learnedSkills.find(skill => skill.slug === command);
   const selfTarget = command === "guard" || learnedCommand?.target === "self";
@@ -263,6 +263,23 @@ export default function PveBattle({
                 : battle.status === "victory"
                   ? "Victory!"
                   : "Defeat"}
+              {battle.status === "active" && !battle.replacementForId && turnOrder.length > 0 && (
+                <span className="pve-turn-strip" aria-label="Upcoming turns">
+                  {turnOrder.map((id, index) => {
+                    const unit = battle.participants.find(p => p.id === id);
+                    if (!unit) return null;
+                    const label = `${index + 1}. ${unit.side === "player" ? "Ally" : "Enemy"} - ${unit.name}`;
+                    return (
+                      <span key={`${id}-${index}`} data-side={unit.side} title={label}
+                        aria-current={index === 0 && actor?.id === id ? "step" : undefined}>
+                        <span aria-hidden="true">{portrait(unit)}</span>
+                        <small>{unit.side === "player" ? "Ally" : "Foe"}</small>
+                        <strong>{unit.name}</strong>
+                      </span>
+                    );
+                  })}
+                </span>
+              )}
             </p>
             <ol>
               {turnOrder.map((id, i) => {
@@ -339,6 +356,7 @@ export default function PveBattle({
           >
             <div className="pve-chamber">
               {renderSkillsChamber(viewed, {
+                progression: viewed?.id === actor?.id && actor?.side === "player" && battle.status === "active" ? progression : undefined,
                 selected: command,
                 disabled: !canAct || viewed?.id !== actor?.id,
                 mendDisabled: actor?.mpCur == null || actor.mpCur < 1,

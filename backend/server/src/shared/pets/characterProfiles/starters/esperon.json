@@ -37,7 +37,7 @@
 
       "evolution": {
         "hatchling": "Espyr",
-        "lowform": "Esperion",
+        "lowform": "Esperia",
         "highform": "Nightmareimp",
         "legion": "Espereonite",
         "mythical_legendary": null
@@ -63,7 +63,7 @@
 
       "evolution": {
         "hatchling": "Espyr",
-        "lowform": "Esperion",
+        "lowform": "Espyrian",
         "highform": "Shadeclaw",
         "legion": "Nightvielclaw",
         "mythical_legendary": null
@@ -867,12 +867,12 @@
     "path_facts": {
       "shadow_night_bad": {
         "preferred_time": "night",
-        "evolution": ["Espyr", "Esperion", "Nightmareimp", "Espereonite"]
+        "evolution": ["Espyr", "Esperia", "Nightmareimp", "Espereonite"]
       },
 
       "shadow_day_good": {
         "preferred_time": "day",
-        "evolution": ["Espyr", "Esperion", "Shadeclaw", "Nightvielclaw"]
+        "evolution": ["Espyr", "Espyrian", "Shadeclaw", "Nightvielclaw"]
       }
     },
 
@@ -1678,7 +1678,7 @@
     "branch_persistence": "Requires separately verified persistence; no database changes.",
     "existing_evolution_paths_unchanged": true,
     "highform_and_legion_branch_mapping": null,
-    "notes": "Existing night/day variants are not personality. Preserve Esperion, Nightmareimp/Espereonite and Shadeclaw/Nightvielclaw in existing paths. Later-form mapping is undecided. Profile display name matches live registry Espyr; retain legacy esperon metadata and species identifiers for compatibility. Multi-element runtime support needs separate approval. Neutral handling and positive/negative personality thresholds are UNDECIDED; do not infer classification from mood, happiness, bond or registry variant."
+    "notes": "The individual Kith's good personality leads to Espyrian (Light and Shadow). A bad personality leads to Esperia (Shadow). Day and night variants do not select the Lowform. Esperion is the legacy registry name pending implementation. Later-form mapping is undecided. Profile display name matches live registry Espyr; retain legacy esperon metadata and species identifiers for compatibility. Multi-element runtime support needs separate approval. Neutral handling and positive/negative personality thresholds are UNDECIDED; do not infer classification from mood, happiness, bond or registry variant."
   },
 
   "runtime_contract": {

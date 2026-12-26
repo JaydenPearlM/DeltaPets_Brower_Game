@@ -315,7 +315,8 @@ export const KITHNA_NON_STARTER_SPECIES: KithnaNonStarterSpecies[] = [
     rarity: "uncommon",
     encounterTime: "day",
 
-    hatchling: "Clodian",
+    hatchling: "Clodion",
+    lowform: "Clodzite",
     mythical_legendary: null,
 
     eggBaseStats: {
@@ -340,6 +341,7 @@ export const KITHNA_NON_STARTER_SPECIES: KithnaNonStarterSpecies[] = [
     encounterTime: "day",
 
     hatchling: "Pebelin",
+    lowform: "Rockcrash",
     mythical_legendary: null,
 
     eggBaseStats: {
@@ -364,6 +366,7 @@ export const KITHNA_NON_STARTER_SPECIES: KithnaNonStarterSpecies[] = [
     encounterTime: "night",
 
     hatchling: "Magmado",
+    lowform: "Magmoped",
     mythical_legendary: null,
 
     eggBaseStats: {
@@ -388,6 +391,7 @@ export const KITHNA_NON_STARTER_SPECIES: KithnaNonStarterSpecies[] = [
     encounterTime: "night",
 
     hatchling: "Shade",
+    lowform: "Noctuff",
     mythical_legendary: null,
 
     eggBaseStats: {
@@ -412,6 +416,7 @@ export const KITHNA_NON_STARTER_SPECIES: KithnaNonStarterSpecies[] = [
     encounterTime: "night",
 
     hatchling: "Glimmer",
+    lowform: "Glammoraye",
     mythical_legendary: null,
 
     eggBaseStats: {

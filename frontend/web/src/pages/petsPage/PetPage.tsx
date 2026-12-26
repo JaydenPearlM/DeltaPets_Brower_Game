@@ -12,7 +12,6 @@ import {
 } from "@/lib/petUtils";
 import PetDetailsPanel from "@/pages/petsPage/components/petDetailsPanel/PetDetailsPanel";
 import type { PetElementsRow, PetStatsRow } from "@/pages/petsPage/petTypes";
-import SkillsChamber from "@/components/skillChamber/skillChamber";
 import KithProgression from "@/components/Skills/KithProgression";
 import StatsChamber from "@/components/StatsChamber/StatsChamber";
 import RelicEquipment from "./components/RelicEquipment";
@@ -911,17 +910,9 @@ export default function PetPage() {
             ) : null}
 
             <div className="petRepoBottomRightColumn">
-              <SkillsChamber
-                progressionControl={["light_starter", "kithna_clodian"].includes(pet.species ?? "") ? <KithProgression key={pet.id} petId={pet.id} onSaved={() => void loadPetPage(false)} /> : undefined}
-                pet={{
-                  ...pet,
-                  portrait_url:
-                    team.find((teamPet) => teamPet.id === pet.id)?.previewUrl ??
-                    pet.portrait_url ??
-                    null,
-                }}
-                stats={totalStats}
-              />
+              {pet.stage !== "egg" && pet.stage !== "pre_hatchling" && !pet.ran_away && !pet.runaway_at && (
+                <KithProgression key={pet.id} petId={pet.id} onSaved={() => void loadPetPage(false)} />
+              )}
 
               <RelicEquipment
                 petId={pet.id}

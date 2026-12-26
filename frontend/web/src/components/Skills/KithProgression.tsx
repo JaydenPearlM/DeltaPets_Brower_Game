@@ -5,9 +5,18 @@ import { useKithProgression } from "./useKithProgression";
 
 const stats = ["hp", "atk", "magi", "def", "spd", "mana"] as const;
 const empty = () => ({ hp: 0, atk: 0, magi: 0, def: 0, spd: 0, mana: 0 });
-export default function KithProgression({ petId, onSaved }: { petId: string; onSaved?: () => void }) {
+type ProgressionProps = { petId: string; onSaved?: () => void };
+
+export default function KithProgression(props: ProgressionProps) {
+  const progression = useKithProgression(props.petId);
+  return <ProgressionControl {...props} progression={progression} />;
+}
+
+export function ProgressionControl({ petId, onSaved, progression }: ProgressionProps & {
+  progression: ReturnType<typeof useKithProgression>;
+}) {
   const [open, setOpen] = useState(false);
-  const { state, error, loading, reload } = useKithProgression(petId, open);
+  const { state, error, loading, reload } = progression;
   const [allocation, setAllocation] = useState(empty);
   const [selected, setSelected] = useState("");
   const [confirm, setConfirm] = useState<"stats" | "skill" | null>(null);
@@ -19,9 +28,12 @@ export default function KithProgression({ petId, onSaved }: { petId: string; onS
   const opener = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (open) close.current?.focus(); }, [open]);
   const spent = stats.reduce((n, key) => n + allocation[key], 0);
+  const canAllocate = state?.allocationStatus === "available";
+  const canLearn = state?.skillStatus === "available" && !state.pendingReplacement;
+  const validChoice = canLearn && state.choices.some(skill => skill.slug === selected);
   function dismiss() { if (!inFlight.current) { setOpen(false); setConfirm(null); opener.current?.focus(); } }
   async function save(kind: "stats" | "skill") {
-    if (inFlight.current || !state) return;
+    if (inFlight.current || loading || !state || (kind === "stats" ? !canAllocate : !validChoice)) return;
     inFlight.current = true; setBusy(true); setMessage(null);
     try {
       if (kind === "stats") {
@@ -38,7 +50,7 @@ export default function KithProgression({ petId, onSaved }: { petId: string; onS
     finally { inFlight.current = false; setBusy(false); }
   }
   async function decideEquipment(slot: number | null) {
-    if (inFlight.current || !state?.pendingReplacement) return;
+    if (inFlight.current || loading || state?.skillStatus !== "available" || !state.pendingReplacement) return;
     inFlight.current = true; setBusy(true); setMessage(null);
     try {
       await apiFetch(`/api/pets/progression/${petId}/equipment-decision`, { method: "POST",
@@ -48,6 +60,9 @@ export default function KithProgression({ petId, onSaved }: { petId: string; onS
     } catch (e) { setMessage(e instanceof Error ? e.message : "Equipment decision could not be confirmed. Retry the same decision."); }
     finally { inFlight.current = false; setBusy(false); }
   }
+  if (!open && !error && (!state || (state.allocationStatus === "ineligible" &&
+    (state.skillStatus === "ineligible" || state.skillStatus === "definitions_unavailable") &&
+    !state.learned.length && !state.pendingReplacement))) return null;
   return <>
     <button ref={opener} type="button" className="dp-btn dp-btn--blue" onClick={() => setOpen(true)}>Level & skills</button>
     {open && createPortal(<div className="skillPopupBackdrop" onKeyDown={e => {
@@ -69,15 +84,15 @@ export default function KithProgression({ petId, onSaved }: { petId: string; onS
         {state && <>
           <p>Level {state.pet.level} · XP {state.pet.xp} · Earned points {state.earnedPoints} · Unspent {state.pet.unspent_points}</p>
           {state.allocationStatus === "reconciliation_required" && <p role="alert">This Kith’s stat history needs review before points can be spent. Existing stats are preserved.</p>}
-          <fieldset disabled={busy || loading || !!pending || state.allocationStatus !== "available"}>
+          <fieldset disabled={busy || loading || !!pending || !canAllocate}>
             <legend>Assign stat points</legend>
             {stats.map(key => <label key={key}>{key === "mana" ? "Mana" : key.toUpperCase()} <input type="number" min={0} max={state.availablePoints} step={1} value={allocation[key]}
               onChange={e => { const value=Number(e.target.value); if(Number.isSafeInteger(value)&&value>=0) {setAllocation({...allocation,[key]:value});setConfirm(null);} }} /></label>)}
             <p>{spent} / {state.availablePoints} available points selected. HP adds maximum health without healing.</p>
           </fieldset>
-          <button className="dp-btn dp-btn--blue" disabled={busy || loading || !pending && (spent<1 || spent>state.availablePoints || state.allocationStatus!=="available")}
+          <button className="dp-btn dp-btn--blue" disabled={busy || loading || !canAllocate || !pending && (spent<1 || spent>state.availablePoints)}
             onClick={() => setConfirm("stats")}>{pending ? "Retry allocation" : "Review allocation"}</button>
-          <fieldset disabled={busy || loading}>
+          <fieldset disabled={busy || loading || !canLearn}>
             <legend>{state.nextMilestone ? `Choose one Level ${state.nextMilestone} skill` : "Skill choices"}</legend>
             {state.skillStatus === "definitions_unavailable" && <p role="status">This Kith’s skill choices are awaiting approved definitions.</p>}
             {state.skillStatus === "reconciliation_required" && <p role="alert">Saved skills or equipment need review. Existing learned skills are preserved.</p>}
@@ -87,11 +102,11 @@ export default function KithProgression({ petId, onSaved }: { petId: string; onS
               <span>{skill.combatEnabled ? `${skill.manaCost} MP` : "Learnable; battle effects are not yet approved."}</span>
             </label>)}
             {state.choices.length===0 && <p>No unclaimed eligible choice is available.</p>}
-            <button className="dp-btn dp-btn--blue" disabled={!state.choices.some(s=>s.slug===selected)} onClick={()=>setConfirm("skill")}>Review skill choice</button>
+            <button className="dp-btn dp-btn--blue" disabled={!validChoice} onClick={()=>setConfirm("skill")}>Review skill choice</button>
           </fieldset>
           {confirm && <div role="group" aria-label="Confirm progression decision">
             <p>{confirm==="skill" ? `Permanently learn ${state.choices.find(s=>s.slug===selected)?.name ?? selected}? This uses your single Level ${state.nextMilestone} choice.` : `Spend ${stats.reduce((n,k)=>n+(pending?.allocation??allocation)[k],0)} points on the selected stats?`}</p>
-            <button className="dp-btn dp-btn--yellow" disabled={busy||loading} onClick={()=>void save(confirm)}>Confirm {confirm==="skill"?"skill":"allocation"}</button>
+            <button className="dp-btn dp-btn--yellow" disabled={busy || loading || (confirm === "skill" ? !validChoice : !canAllocate)} onClick={()=>void save(confirm)}>Confirm {confirm==="skill"?"skill":"allocation"}</button>
             <button disabled={busy} onClick={()=>setConfirm(null)}>Cancel</button>
           </div>}
           <h4>Learned skills</h4>

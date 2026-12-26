@@ -268,6 +268,40 @@ button.pve-sprite {
   border-bottom: 1px solid #487c9b;
   color: #ffdf75;
 }
+.pve-turn-strip {
+  display: flex;
+  justify-content: safe center;
+  gap: 4px;
+  margin-top: 6px;
+  overflow-x: auto;
+  padding: 3px;
+}
+.pve-turn-strip > span {
+  flex: 0 1 60px;
+  min-width: 0;
+  text-align: center;
+  border: 2px solid #30c7f7;
+  border-radius: 7px;
+  background: #103854;
+  color: #fff;
+}
+.pve-turn-strip > [data-side="enemy"] { border-color: #b990ef; background: #35274b; }
+.pve-turn-strip > [aria-current="step"] {
+  outline: 2px solid #ffdb64;
+  border-color: #ffdb64;
+  color: #ffdf75;
+}
+.pve-turn-strip > span > span { display: block; height: 36px; overflow: hidden; }
+.pve-turn-strip .ww-portrait { width: 100%; height: 100%; object-fit: contain; }
+.pve-turn-strip strong, .pve-turn-strip small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
 .pve-priority ol {
   list-style: none;
   margin: 0 0 12px;

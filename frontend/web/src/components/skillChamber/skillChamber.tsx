@@ -1,20 +1,16 @@
-import { type ReactNode, type CSSProperties, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import PetSkillsInventory, {
-  type DisplaySkill,
-} from "../Skills/PetSkillsInventory";
-import {
-  ALL_SKILLS,
-  PROGRESSION_SKILLS,
-  type SkillId,
-} from "../Skills/skillsRegistry";
+import type { ReactNode, CSSProperties } from "react";
+import type { useKithProgression } from "../Skills/useKithProgression";
+import { ALL_SKILLS, type SkillId } from "../Skills/skillsRegistry";
 import "./skillChamber.css";
 import { getStarterPortrait } from "@/kith/registry/starterPortraits";
 import { getKithnaPortrait } from "@/kith/registry/kithnaPortraits";
 import { maximumMp, hasBattleMp, type BattleMp } from "@shared/battle/mana";
 import type { BattleAction } from "@shared/battle/wildwoodTypes";
 
+type Progression = ReturnType<typeof useKithProgression>;
+
 export type CombatCommands = {
+  progression?: Progression;
   selected: Extract<BattleAction, { action: "skill" }>["skillId"] | "guard";
   disabled: boolean;
   mendDisabled: boolean;
@@ -25,6 +21,7 @@ export type CombatCommands = {
 
 type SkillChamberProps = {
   progressionControl?: ReactNode;
+  progression?: Progression;
   combat?: CombatCommands;
   battleMp?: BattleMp;
   battleHp?: { hpCur: number; hpMax: number };
@@ -40,20 +37,6 @@ type SkillChamberProps = {
   } | null;
 };
 
-type SkillLane = "left" | "right" | "center";
-
-type EquippedSkill = DisplaySkill & {
-  lane: SkillLane;
-};
-
-type ChamberDisplaySkill = DisplaySkill & {
-  formulaExpression?: string;
-  isStarterCommand?: boolean;
-  statLabel?: string;
-  statValue?: number;
-  unlockLine?: string;
-};
-
 type SkillCommandStyle = CSSProperties & {
   "--skill-command-bg"?: string;
   "--skill-command-border"?: string;
@@ -62,58 +45,8 @@ type SkillCommandStyle = CSSProperties & {
 };
 
 const SLOT_CAP = 4;
-const INVENTORY_CAP = 10;
-
-const DEFAULT_STATS = {
-  hp: 0,
-  atk: 0,
-  def: 0,
-  spd: 0,
-  magi: 0,
-  mana: 0,
-};
 
 const COMMAND_SKILL_IDS: SkillId[] = ["basic-strike", "guard", "mend"];
-
-const LOADOUT_SKILL_IDS: SkillId[] = [
-  "species-skill",
-  "lowform-skill",
-  "highform-skill",
-  "legion-skill",
-  "mythic-legendary-skill",
-];
-
-const SKILL_ORDER: SkillId[] = [
-  "basic-strike",
-  "guard",
-  "mend",
-  "species-skill",
-  "lowform-skill",
-  "highform-skill",
-  "legion-skill",
-  "mythic-legendary-skill",
-];
-
-const SKILL_LANES: Record<SkillId, SkillLane> = {
-  "basic-strike": "left",
-  guard: "left",
-  mend: "left",
-  "species-skill": "right",
-  "lowform-skill": "right",
-  "highform-skill": "right",
-  "legion-skill": "right",
-  "mythic-legendary-skill": "center",
-};
-
-const STAGE_RANKS: Record<string, number> = {
-  egg: 0,
-  hatchling: 1,
-  lowform: 2,
-  highform: 3,
-  legion: 4,
-  mythic_legendary: 5,
-  mythical_legendary: 5,
-};
 
 const ELEMENT_COMMAND_COLORS: Record<
   string,
@@ -198,10 +131,6 @@ const ELEMENT_COMMAND_COLORS: Record<
   },
 };
 
-function getSkillLane(skillId: string): SkillLane {
-  return SKILL_LANES[skillId as SkillId] ?? "left";
-}
-
 function safeNumber(value: unknown, fallback = 0) {
   const nextValue = Number(value);
   return Number.isFinite(nextValue) ? nextValue : fallback;
@@ -209,11 +138,6 @@ function safeNumber(value: unknown, fallback = 0) {
 
 function getPetLevel(pet?: Record<string, any> | null) {
   return Math.max(1, safeNumber(pet?.level, 1));
-}
-
-function getPetStageRank(pet?: Record<string, any> | null) {
-  const stage = String(pet?.stage ?? "hatchling").toLowerCase();
-  return STAGE_RANKS[stage] ?? 1;
 }
 
 function getPetElementLabel(pet?: Record<string, any> | null) {
@@ -272,14 +196,6 @@ function getPetName(pet?: Record<string, any> | null) {
   );
 }
 
-function getSkillDescription(skillId: SkillId, fallback: string) {
-  if (skillId === "basic-strike") {
-    return "A level 1 physical elemental attack using ATK. Costs no MP.";
-  }
-
-  return fallback;
-}
-
 function getDisplayName(skillId: SkillId, pet?: Record<string, any> | null) {
   const elementLabel = getPetElementLabel(pet);
 
@@ -301,140 +217,9 @@ function getDisplayName(skillId: SkillId, pet?: Record<string, any> | null) {
   }
 }
 
-function getSkillUnlock(skillId: SkillId, pet?: Record<string, any> | null) {
-  const level = getPetLevel(pet);
-  const stageRank = getPetStageRank(pet);
-
-  switch (skillId) {
-    case "basic-strike":
-    case "guard":
-    case "mend":
-      return { unlocked: level >= 1, lockText: "Unlocks at Level 1" };
-    case "species-skill":
-      return { unlocked: level >= 5, lockText: "Unlocks at Level 5" };
-    case "lowform-skill":
-      return { unlocked: stageRank >= 2, lockText: "Unlocks at Lowform" };
-    case "highform-skill":
-      return { unlocked: stageRank >= 3, lockText: "Unlocks at Highform" };
-    case "legion-skill":
-      return { unlocked: stageRank >= 4, lockText: "Unlocks at Legion" };
-    case "mythic-legendary-skill":
-      return {
-        unlocked: stageRank >= 5,
-        lockText: "Unlocks at Mythical Legendary",
-      };
-    default:
-      return { unlocked: false, lockText: "Locked" };
-  }
-}
-
-function getSkillMath(
-  skillId: SkillId,
-  pet?: Record<string, any> | null,
-  stats?: SkillChamberProps["stats"],
-) {
-  const petStats = { ...DEFAULT_STATS, ...(stats ?? {}) };
-  const level = getPetLevel(pet);
-  const atk = safeNumber(petStats.atk);
-  const def = safeNumber(petStats.def);
-  const magi = safeNumber(petStats.magi);
-  const spd = safeNumber(petStats.spd);
-
-  switch (skillId) {
-    case "basic-strike":
-      return {
-        value: level + atk,
-        formula: `ATK + ${atk} + level`,
-        formulaExpression: `ATK + ${atk} + level`,
-        statLabel: "ATK",
-        statValue: atk,
-      };
-    case "guard":
-      return {
-        value: level + def,
-        formula: `DEF + ${def} + level`,
-        formulaExpression: `DEF + ${def} + level`,
-        statLabel: "DEF",
-        statValue: def,
-      };
-    case "mend":
-      return {
-        value: level + magi,
-        formula: `MAGI + ${magi} + level`,
-        formulaExpression: `MAGI + ${magi} + level`,
-        statLabel: "MAGI",
-        statValue: magi,
-      };
-    case "species-skill":
-      return {
-        value: level + Math.ceil((atk + magi) / 2),
-        formula: `Level ${level} + half ATK/MAGI`,
-      };
-    case "lowform-skill":
-      return {
-        value: level + atk + 2,
-        formula: `Level ${level} + ATK ${atk} + 2`,
-      };
-    case "highform-skill":
-      return {
-        value: level + atk + spd + 3,
-        formula: `Level ${level} + ATK ${atk} + SPD ${spd} + 3`,
-      };
-    case "legion-skill":
-      return {
-        value: level + atk + def + 5,
-        formula: `Level ${level} + ATK ${atk} + DEF ${def} + 5`,
-      };
-    case "mythic-legendary-skill":
-      return {
-        value: level + atk + def + magi + spd + 8,
-        formula: `Level ${level} + core stats + 8`,
-      };
-    default:
-      return { value: null, formula: "" };
-  }
-}
-
-function buildDisplaySkills(
-  pet?: Record<string, any> | null,
-  stats?: SkillChamberProps["stats"],
-): ChamberDisplaySkill[] {
-  return SKILL_ORDER.map((skillId) => {
-    const skill = ALL_SKILLS.find((entry) => entry.id === skillId);
-    const unlock = getSkillUnlock(skillId, pet);
-    const math = getSkillMath(skillId, pet, stats);
-
-    return {
-      ...(skill ?? {
-        id: skillId,
-        name: skillId,
-        tree: "combat" as const,
-        description: "Battle skill.",
-      }),
-      description: getSkillDescription(
-        skillId,
-        skill?.description ?? "Battle skill.",
-      ),
-      displayName: getDisplayName(skillId, pet),
-      value: math.value,
-      formula: math.formula,
-      formulaExpression: math.formulaExpression ?? math.formula,
-      isStarterCommand:
-        skillId === "basic-strike" || skillId === "guard" || skillId === "mend",
-      statLabel: math.statLabel,
-      statValue: math.statValue,
-      unlockLine:
-        skillId === "basic-strike" || skillId === "guard" || skillId === "mend"
-          ? "Unlocks at Level 1"
-          : unlock.lockText,
-      unlocked: unlock.unlocked,
-      lockText: unlock.lockText,
-    };
-  });
-}
-
 export default function SkillChamber({
   progressionControl,
+  progression,
   pet = null,
   stats = null,
   manaStatus = "ready",
@@ -442,53 +227,16 @@ export default function SkillChamber({
   battleHp,
   combat,
 }: SkillChamberProps) {
-  const [selectedSkill, setSelectedSkill] =
-    useState<ChamberDisplaySkill | null>(null);
-  const [showInventory, setShowInventory] = useState(false);
-  const [equippedSkillIds, setEquippedSkillIds] = useState<SkillId[]>([]);
-
-  const displaySkills = useMemo(
-    () => buildDisplaySkills(pet, stats),
-    [pet, stats],
-  );
-
-  const unlockedSkillIds = useMemo(() => {
-    return displaySkills
-      .filter((skill) => skill.unlocked)
-      .map((skill) => skill.id as SkillId);
-  }, [displaySkills]);
-
-  const equippedSkills = useMemo<
-    (ChamberDisplaySkill & EquippedSkill)[]
-  >(() => {
-    return equippedSkillIds
-      .map((skillId) => displaySkills.find((skill) => skill.id === skillId))
-      .filter((skill): skill is ChamberDisplaySkill => Boolean(skill))
-      .map((skill) => ({ ...skill, lane: getSkillLane(skill.id) }));
-  }, [displaySkills, equippedSkillIds]);
-
-  const inventorySkills = useMemo(() => {
-    return displaySkills.filter((skill) => {
-      return (
-        LOADOUT_SKILL_IDS.includes(skill.id as SkillId) &&
-        skill.unlocked &&
-        !equippedSkillIds.includes(skill.id as SkillId)
-      );
-    });
-  }, [displaySkills, equippedSkillIds]);
-
-  const commandSkills = useMemo(() => {
-    return COMMAND_SKILL_IDS.map((skillId) => {
-      return displaySkills.find((skill) => skill.id === skillId);
-    }).filter((skill): skill is ChamberDisplaySkill => Boolean(skill));
-  }, [displaySkills]);
+  const commandSkills = COMMAND_SKILL_IDS.map(id => ({ id, displayName: getDisplayName(id, pet) }));
+  const slots = progression?.state?.equippedSlots;
+  const unavailable = !progression || progression.error ? "Unavailable" : "Loading...";
 
   const petName = getPetName(pet);
   const petLevel = getPetLevel(pet);
   const petPreviewUrl =
     getStarterPortrait(pet?.species, pet?.stage) ||
+    getKithnaPortrait(pet?.species, pet?.stage) ||
     getKithnaPortrait(pet?.name) ||
-    getKithnaPortrait(pet?.species) ||
     getStarterPortrait(pet?.name) ||
     pet?.portrait_url ||
     pet?.sprite_url ||
@@ -525,23 +273,6 @@ export default function SkillChamber({
             ? "translateY(8%) scale(1.15)"
             : "none";
 
-  function equipSkill(skillId: SkillId) {
-    if (!LOADOUT_SKILL_IDS.includes(skillId)) return;
-    if (equippedSkillIds.includes(skillId)) return;
-    if (!unlockedSkillIds.includes(skillId)) return;
-    if (equippedSkillIds.length >= SLOT_CAP) return;
-
-    setEquippedSkillIds((currentSkillIds) => [...currentSkillIds, skillId]);
-  }
-
-  function unequipSkill(skillId: SkillId) {
-    setEquippedSkillIds((currentSkillIds) => {
-      return currentSkillIds.filter(
-        (currentSkillId) => currentSkillId !== skillId,
-      );
-    });
-  }
-
   return (
     <section
       className="skillsPanel dp-standard-panel"
@@ -569,7 +300,7 @@ export default function SkillChamber({
                   combat
                     ? combat.disabled ||
                       (skill.id === "mend" && combat.mendDisabled)
-                    : undefined
+                    : true
                 }
                 aria-pressed={combat ? combat.selected === skill.id : undefined}
                 onClick={() => {
@@ -581,7 +312,7 @@ export default function SkillChamber({
                         (skill.id === "mend" && !combat.mendDisabled))
                     )
                       combat.onSelect(skill.id);
-                  } else setSelectedSkill(skill);
+                  }
                 }}
               >
                 <span>
@@ -594,17 +325,6 @@ export default function SkillChamber({
           {combat?.commandAction}
         </div>
 
-        {!combat && (
-          <div className="skillCenterActionRow">
-            <button
-              type="button"
-              className="btn btn-gold"
-              onClick={() => setShowInventory(true)}
-            >
-              Skill Inventory
-            </button>
-          </div>
-        )}
       </div>
 
       <section className="skillInventoryPanel" aria-label="Battle skills">
@@ -690,23 +410,17 @@ export default function SkillChamber({
             aria-label="Learned skill slots"
           >
             {Array.from({ length: SLOT_CAP }).map((_, index) => {
-              const skill = equippedSkills[index];
-
+              const entry = slots?.find(row => row.slot === index + 1);
+              const skill = entry?.skill;
+              const label = !entry ? unavailable : skill ? skill.definition?.name ?? "Saved skill" : "Empty";
               return (
-                <button
-                  type="button"
-                  disabled={Boolean(combat)}
-                  className={[
-                    "skillChamberBattleSlot",
-                    skill ? "is-filled" : "is-empty",
-                  ].join(" ")}
-                  key={skill?.id ?? `slot-${index + 1}`}
-                  onClick={() => {
-                    if (skill) setSelectedSkill(skill);
-                  }}
+                <div
+                  key={index}
+                  className={`skillChamberBattleSlot ${skill ? "is-filled" : "is-empty"}`}
                 >
-                  <strong>{skill?.displayName ?? "Empty"}</strong>
-                </button>
+                  <span>Slot {index + 1}</span>
+                  <strong>{label}</strong>
+                </div>
               );
             })}
           </div>
@@ -715,201 +429,9 @@ export default function SkillChamber({
 
       {combat?.controls}
 
-      {!combat &&
-        selectedSkill &&
-        createPortal(
-          <div
-            className="skillPopupBackdrop"
-            role="presentation"
-            onMouseDown={() => setSelectedSkill(null)}
-          >
-            <section
-              className="skillPopup dpPopupWindow dp-blue-grid-panel"
-              role="dialog"
-              aria-modal="true"
-              aria-label={selectedSkill.displayName}
-              onMouseDown={(event) => event.stopPropagation()}
-            >
-              <h3>{selectedSkill.displayName}</h3>
-              <p className="skillPopupDescription">
-                {selectedSkill.description}
-              </p>
-
-              <div className="skillFormulaBox">
-                <div className="skillFormulaRow">
-                  <span>Unlock</span>
-                  <strong>
-                    {selectedSkill.unlockLine ?? selectedSkill.lockText}
-                  </strong>
-                </div>
-
-                {selectedSkill.unlocked ? (
-                  <>
-                    {selectedSkill.isStarterCommand ? (
-                      <div className="skillFormulaTrio">
-                        <div className="skillFormulaTrioRow">
-                          <span>Attack</span>
-                          <strong>
-                            +{selectedSkill.id === "basic-strike" ? 2 : 0}
-                          </strong>
-                        </div>
-                        <div className="skillFormulaTrioRow">
-                          <span>Defense</span>
-                          <strong>
-                            +{selectedSkill.id === "guard" ? 2 : 0}
-                          </strong>
-                        </div>
-                        <div className="skillFormulaTrioRow">
-                          <span>Mend / Heal</span>
-                          <strong>
-                            +{selectedSkill.id === "mend" ? 2 : 0}
-                          </strong>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="skillFormulaRow">
-                          <span>Level</span>
-                          <strong>{petLevel}</strong>
-                        </div>
-
-                        {selectedSkill.statLabel ? (
-                          <div className="skillFormulaRow">
-                            <span>{selectedSkill.statLabel}</span>
-                            <strong>
-                              {selectedSkill.statLabel} +{" "}
-                              {selectedSkill.statValue ?? 0}
-                            </strong>
-                          </div>
-                        ) : null}
-
-                        <div className="skillFormulaRow skillFormulaRow--power">
-                          <span>Power</span>
-                          <strong>{selectedSkill.value ?? "—"}</strong>
-                        </div>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <div className="skillFormulaRow skillFormulaRow--power">
-                    <span>Requirement</span>
-                    <strong>{selectedSkill.lockText}</strong>
-                  </div>
-                )}
-              </div>
-
-              <div className="skillPopupActions">
-                <button
-                  type="button"
-                  className="skillPopupClose dp-btn--close"
-                  onClick={() => setSelectedSkill(null)}
-                >
-                  Close
-                </button>
-              </div>
-
-              {PROGRESSION_SKILLS.some(
-                (skill) => skill.id === selectedSkill.id,
-              ) && equippedSkillIds.includes(selectedSkill.id as SkillId) ? (
-                <p className="coreSkillPopupNote">
-                  This progression skill can be unequipped later when loadouts
-                  are finalized.
-                </p>
-              ) : null}
-
-              {PROGRESSION_SKILLS.some(
-                (skill) => skill.id === selectedSkill.id,
-              ) && equippedSkillIds.includes(selectedSkill.id as SkillId) ? (
-                <div className="skillInventoryActions">
-                  <button
-                    type="button"
-                    onClick={() => unequipSkill(selectedSkill.id as SkillId)}
-                  >
-                    Unequip
-                  </button>
-                </div>
-              ) : null}
-            </section>
-          </div>,
-          document.body,
-        )}
-
-      {!combat &&
-        showInventory &&
-        createPortal(
-          <PetSkillsInventory
-            inventorySkills={inventorySkills}
-            equippedSkillIds={equippedSkillIds}
-            slotCap={INVENTORY_CAP}
-            onEquip={equipSkill}
-            mode="modal"
-            onClose={() => setShowInventory(false)}
-          />,
-          document.body,
-        )}
-    </section>
-  );
-}
-
-// Wildwood catalog only: no editable loadout or inferred learned records.
-export function WildwoodSkillsCatalog({
-  pet,
-}: {
-  pet: {
-    id: string;
-    name: string;
-    species: string;
-    level: number;
-    element: string;
-    stage?: string;
-  } | null;
-}) {
-  const skills = pet ? buildDisplaySkills(pet, null) : [];
-  return (
-    <section
-      className="skillsPanel skillsPanel--compact dp-standard-panel"
-      aria-label="Skills Chamber"
-    >
-      <h2 className="skillsTitle">Skills Chamber</h2>
-      <div className="skillChamberCatalog">
-        <p>
-          {pet
-            ? `${pet.name} - Level ${pet.level}`
-            : "No active Kith available."}
-        </p>
-        <p>Learned and equipped skills are not available yet.</p>
-        <p>
-          Catalog requirements describe eligibility, not learned skills or
-          combat availability. Species effects remain unapproved.
-        </p>
-        {pet && (
-          <details>
-            <summary>Skill catalog</summary>
-            <ul>
-              {skills.map((skill) => (
-                <li key={skill.id}>
-                  <strong>{skill.displayName}</strong>
-                  <span>
-                    {skill.unlockLine} -{" "}
-                    {!pet.stage &&
-                    [
-                      "lowform-skill",
-                      "highform-skill",
-                      "legion-skill",
-                      "mythic-legendary-skill",
-                    ].includes(skill.id)
-                      ? "Stage unavailable"
-                      : skill.unlocked
-                        ? "Requirement met"
-                        : "Requirement not met"}
-                  </span>
-                  <span>Learning status unavailable</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
+      {progression?.error && !combat?.progression && (
+        <button type="button" className="dp-btn dp-btn--blue" onClick={progression.reload}>Retry saved skills</button>
+      )}
     </section>
   );
 }

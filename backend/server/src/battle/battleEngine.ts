@@ -104,9 +104,22 @@ function performAction(state: BattleState, action: BattleAction) {
   requireRule(actor.id === state.activeParticipantId, "It is not this participant's turn");
 
   const species = action.action === "skill" ? speciesSkill(action.skillId) : undefined;
-  const role = species && "role" in species.definition ? species.definition.role : undefined;
+  const role = species?.definition.role;
+  const manaCost = species?.definition.mana_cost ??
+    (action.action === "skill" && action.skillId === "mend" ? MEND_MP_COST : 0);
+  const spendMana = () => {
+    if (manaCost === 0) return;
+    if (role === "healer" || !species) {
+      requireRule(hasBattleMp(actor), "MP is unavailable for this older battle. Finish it with Attack or Guard.");
+      requireRule(actor.mpCur >= manaCost, `Not enough MP. Mend requires ${manaCost} MP.`);
+    } else {
+      requireRule(hasBattleMp(actor) && actor.mpCur >= manaCost, `Not enough MP. This skill requires ${manaCost} MP.`);
+    }
+    actor.mpCur -= manaCost;
+  };
   if (action.action === "guard" || role === "tank") {
     if (action.action === "skill") requireRule(action.targetId === actor.id, "Guard requires self");
+    spendMana();
     actor.guarding = true;
     record(state, { type: "guard", actorId: actor.id });
     return;
@@ -121,23 +134,17 @@ function performAction(state: BattleState, action: BattleAction) {
     healing ? "Mend requires a living ally" : "Hostile actions require an enemy",
   );
 
+  spendMana();
   if (healing) {
-    requireRule(hasBattleMp(actor), "MP is unavailable for this older battle. Finish it with Attack or Guard.");
-    requireRule(actor.mpCur >= MEND_MP_COST, "Not enough MP. Mend requires 1 MP.");
     const amount = Math.min(target.hpMax - target.hpCur, calculateMend(
       actor.magi, actor.level, actor.side === "player" ? state.mendMultiplier : 1,
     ));
-    actor.mpCur -= MEND_MP_COST;
     target.hpCur += amount;
     record(state, { type: "heal", actorId: actor.id, targetId: target.id, skillId: action.action === "skill" ? action.skillId : "mend", amount });
     return;
   }
 
   const skill = action.action === "skill";
-  if (role === "sorcerer") {
-    requireRule(hasBattleMp(actor) && actor.mpCur >= 1, "Not enough MP. This skill requires 1 MP.");
-    actor.mpCur -= 1;
-  }
   const amount = Math.min(target.hpCur, calculateDamage({
     attacker: actor, defender: target, power: skill ? 1.25 : 1,
     useMagi: role === "sorcerer", elemental: skill,
@@ -257,8 +264,9 @@ export function resolveBattleAction(state: BattleState, input: unknown, learnedS
   requireRule(actor?.side === "player", "Only player decisions may be submitted");
   if (parsed.data.action === "skill") {
     const entry = speciesSkill(parsed.data.skillId);
-    if (entry) {
-      requireRule(entry.species_ids.includes(actor.speciesId) && actor.level >= 2
+    if (parsed.data.skillId !== "basic-strike" && parsed.data.skillId !== "mend") {
+      requireRule(entry !== undefined, "Skill definition unavailable");
+      requireRule(entry.species_ids.includes(actor.speciesId) && actor.level >= entry.unlock_level
         && actor.element === entry.definition.element, "Species skill is ineligible");
       requireRule(learnedSkillIds.includes(entry.skill_id), "Skill has not been learned");
     }

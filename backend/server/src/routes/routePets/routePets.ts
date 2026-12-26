@@ -26,7 +26,7 @@ import {
   sanitizeGrowthWeakStat,
 } from "../../pets/growthTraits";
 import { rollEggPassiveTrait } from "../../shared/pets/eggQualityRoll";
-import { rollPersonality } from "../../pets/personalities";
+import { resolvePersonality } from "../../pets/personalities";
 import { logger } from "../../lib/logger";
 import { rescueGate } from "../../lib/rescueGate";
 import {
@@ -974,25 +974,9 @@ petsRouter.post(
 
       const gender = legendarySpecies?.gender ?? rollGender();
 
-      let personalityId = egg.personality_id ?? null;
-      let personalityKey = egg.personality_key ?? null;
-
-      if (personalityId && !personalityKey) {
-        const { data: personalityRow } = await supabaseAdmin
-          .from("personalities")
-          .select("id, key")
-          .eq("id", personalityId)
-          .maybeSingle();
-
-        if (personalityRow?.key) {
-          personalityKey = personalityRow.key;
-        }
-      }
-      if (!personalityId || !personalityKey) {
-        const rolled = await rollPersonality();
-        personalityKey = rolled?.key ?? null;
-        personalityId = rolled?.id ?? null;
-      }
+      const personality = await resolvePersonality(egg.personality_id, egg.personality_key);
+      const personalityId = personality?.id ?? null;
+      const personalityKey = personality?.key ?? null;
 
       let passiveTraitId = typedEgg.passive_trait_id ?? null;
       let passiveTraitKey = typedEgg.passive_trait_key ?? null;

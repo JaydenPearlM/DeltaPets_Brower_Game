@@ -1,7 +1,7 @@
 // Pure/offline regression checks; no accounts, network or database.
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {calculateKithStats,lowformBaseStats}=require('../backend/server/dist/shared/pets/statCalculation');
+const {calculateKithStats}=require('../backend/server/dist/shared/pets/statCalculation');
 const {rollIV,sumStats}=require('../backend/server/dist/lib/stats/individualValues');
 const {createBattle,resolveBattleAction}=require('../backend/server/dist/battle/battleEngine');
 const base={hp:1,atk:3,def:0,spd:4,magi:1,mana:1};
@@ -22,8 +22,6 @@ assert.throws(()=>calculateKithStats(base,iv,['hp','atk','magi']));
 const floor=calculateKithStats({...base,spd:0},{...iv,spd:0},[],'spd');
 assert.equal(floor.total.spd,1);
 assert.equal(calculateKithStats(base,iv,[],'def').total.def,0);
-assert.deepEqual(lowformBaseStats(base),{hp:2,atk:5,def:0,spd:6,magi:2,mana:2});
-for(let value=0;value<=6;value++) assert.equal(lowformBaseStats({...base,hp:value}).hp,[0,2,3,5,6,8,9][value]);
 for(let i=0;i<100;i++) assert.equal(sumStats(rollIV()),7);
 const unit=(id,side,spd)=>({id,speciesId:'light_starter',stage:'lowform',name:id,side,row:'front',element:'light',level:15,hpMax:20,hpCur:20,mpMax:9,mpCur:9,atk:2,def:0,magi:1,spd});
 const fight=createBattle('zero-speed',[unit('p','player',2),unit('e','enemy',0)],1,30);
@@ -54,6 +52,6 @@ assert(sql.includes('random()<0.7'));
 assert(sql.includes("IF r.event_payload ? 'deltaRewards' THEN"));
 assert(sql.includes("CREATE FUNCTION public.commit_solen_lowform"));
 assert(!sql.includes('CREATE OR REPLACE FUNCTION public.commit_resonance_evolution'));
-console.log('PASS: six trait combinations, zero floor, invalid traits, 100 seven-point IV rolls, immutable inputs, exact Lowform rounding, Speed minimum one, legacy zero-Speed recovery without input mutation, Solite assets/naming, hatch/adoption budgets and reward contract.');
+console.log('PASS: six trait combinations, zero floor, invalid traits, 100 seven-point IV rolls, immutable inputs, Speed minimum one, legacy zero-Speed recovery without input mutation, Solite assets/naming, hatch/adoption budgets and reward contract.');
 
 assert(!read("frontend/web/src/features/resonanceEvolution/ResonanceEvolutionCinematic.tsx").includes(": request.fromImage"), "Gameplay reveal must use approved Lowform art");

@@ -435,7 +435,7 @@ export default function WildwoodPage() {
                   const species = findPetSpeciesById(pet.speciesId);
                   const companionPortrait =
                     getStarterPortrait(pet.speciesId, pet.stage) ||
-                    getKithnaPortrait(pet.speciesId) ||
+                    getKithnaPortrait(pet.speciesId, pet.stage) ||
                     pet.imageUrl;
                   const element = species
                     ? "line" in species

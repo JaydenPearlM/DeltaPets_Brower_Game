@@ -1,3 +1,4 @@
+import { findNonStarterSpeciesById } from "@shared/pets/species";
 import glimmerPortrait from "../assets/Kithna_pets/hatchlings/hatchling_glimmer.png";
 import magmadoPortrait from "../assets/Kithna_pets/hatchlings/hatchling_magmado.png";
 import pebelinPortrait from "../assets/Kithna_pets/hatchlings/hatchling_pebelin.png";
@@ -32,11 +33,15 @@ const KITHNA_PORTRAITS: Readonly<Record<string, string>> = {
   rockcrash: rockcrashPortrait,
 };
 
-export function getKithnaPortrait(value?: string | null): string | null {
+export function getKithnaPortrait(value?: string | null, stage?: string | null): string | null {
   const key = String(value ?? "")
     .trim()
     .toLowerCase();
 
+  if (stage?.trim().toLowerCase() === "lowform") {
+    const form = findNonStarterSpeciesById(key)?.evolution.lowform;
+    if (form) return KITHNA_PORTRAITS[form.toLowerCase()] ?? null;
+  }
   return KITHNA_PORTRAITS[key] ?? null;
 }
 

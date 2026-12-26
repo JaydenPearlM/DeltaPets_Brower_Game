@@ -6,6 +6,7 @@ import type {
 import { SHARED_SPECIES } from "@shared/pets/species";
 import { STARTER_DISPLAY_NAMES } from "@/kith/registry/starterDisplayNames";
 import { getStarterPortrait } from "@/kith/registry/starterPortraits";
+import { preHatchlingDisplay } from "@/kith/registry/preHatchlingPortraits";
 import "./mainTeam.css";
 
 import { getKithnaPortrait } from "@/kith/registry/kithnaPortraits";
@@ -77,6 +78,7 @@ function getPetDisplayName(pet: StoragePet) {
 
   return (
     source.nickname?.trim() ||
+    preHatchlingDisplay(source.stage, source.line)?.name ||
     source.name?.trim() ||
     resolveSpeciesLabel(source.species) ||
     "Unnamed Kith"
@@ -174,10 +176,12 @@ function getXpNumbers(pet: PetStats | null) {
 
 function getPetImage(pet: PetStats | null) {
   if (!pet) return "";
+  const pre = preHatchlingDisplay(pet.stage, pet.line);
+  if (pre) return pre.portrait ?? "";
 
   return (
     getStarterPortrait(pet.species, pet.stage) ||
-    getKithnaPortrait(pet.species) ||
+    getKithnaPortrait(pet.species, pet.stage) ||
     getKithnaPortrait(pet.name) ||
     pet.portrait_url ||
     pet.image_url ||

@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 export type StorageStageFilter =
   | "all"
   | "egg"
+  | "pre_hatchling"
   | "hatchling"
   | "lowform"
   | "highform"
@@ -93,6 +94,7 @@ function normalizeStageInternal(stage?: string | null): StorageStageFilter {
     .toLowerCase();
 
   if (raw === "egg") return "egg";
+  if (raw === "pre_hatchling") return "pre_hatchling";
   if (raw === "hatchling") return "hatchling";
   if (raw === "lowform") return "lowform";
   if (raw === "adult" || raw === "highform") return "highform";
@@ -100,7 +102,7 @@ function normalizeStageInternal(stage?: string | null): StorageStageFilter {
 
   if (
     raw === "mythical_legendary" ||
-    raw === "mythical_legendary" ||
+    raw === "mythic_legendary" ||
     raw === "mythic" ||
     raw === "legendary"
   ) {
@@ -142,6 +144,8 @@ export function formatStageLabel(stage?: string | null) {
   switch (bucket) {
     case "egg":
       return "Egg";
+    case "pre_hatchling":
+      return "Pre-Hatchling";
     case "hatchling":
       return "Hatchling";
     case "lowform":
@@ -377,6 +381,7 @@ export function usePetStorage(options: UsePetStorageOptions) {
     const base = {
       all: 0,
       egg: 0,
+      pre_hatchling: 0,
       hatchling: 0,
       lowform: 0,
       highform: 0,

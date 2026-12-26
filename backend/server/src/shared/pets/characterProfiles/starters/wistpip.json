@@ -1322,7 +1322,7 @@
         "implementation_approved": false,
         "combat_enabled": false,
         "automatic_grant": false,
-        "notes": "Design-only Air milestones; no anatomy, evolution timing or status mechanics implied. Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3. MAGI controls magical power. Special skills require approved MP costs; physical basic attacks are free. Design Lowform Wimora uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_wimora.png. Live registry still uses Zephyx; runtime mapping unchanged. Unknown lore remains unspecified.",
+        "notes": "Design-only Air milestones; no anatomy, evolution timing or status mechanics implied. Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3. MAGI controls magical power. Special skills require approved MP costs; physical basic attacks are free. Design Lowform Wimora uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_wimora.png. Unknown lore remains unspecified.",
         "selection_count": 1,
         "selection_method": "player_choice",
         "display_role_labels": false,

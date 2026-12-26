@@ -1,7 +1,7 @@
 import { z } from "zod";
 import catalog from "../../shared/pets/characterProfiles/skillCatalog.json";
 import { findCharacterProfileBySpeciesId } from "../../shared/pets/characterProfiles/characterRegistry";
-import { speciesSkill } from "../../battle/speciesSkills";
+import { speciesSkill, speciesSkillIds } from "../../battle/speciesSkills";
 import { supabaseAdmin } from "../../lib/supabaseAdmin";
 import { AppError } from "../../lib/AppError";
 import { combatRoleSchema } from "./contracts";
@@ -22,12 +22,13 @@ export function learningPath(species: string, element: string) {
         const parsed = candidateSchema.safeParse(entry.definition);
         if (!parsed.success || parsed.data.element !== element || parsed.data.proposed_unlock_level !== level) return [];
         const approved = speciesSkill(entry.skill_id);
+        if (!approved && (speciesSkillIds as readonly string[]).includes(entry.skill_id)) return [];
         return [{ catalogId: entry.catalog_id,
           slug: approved ? entry.skill_id : entry.catalog_id.replace("/", "--"),
           sourceSlug: entry.skill_id, name: parsed.data.name, description: parsed.data.description,
           role: parsed.data.role, level, element, speciesIds: entry.species_ids,
           combatEnabled: Boolean(approved),
-          manaCost: approved && "mana_cost" in approved.definition ? approved.definition.mana_cost : null }];
+          manaCost: approved?.definition.mana_cost ?? null }];
       });
     return { level, milestoneKey: `level-${level}`, candidates };
   });

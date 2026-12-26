@@ -32,7 +32,3 @@ export function calculateKithStats(base: KithStats, allocations: KithStats,
     mpMax,
   };
 }
-
-export function lowformBaseStats(hatchling: KithStats): KithStats {
-  return Object.fromEntries(KITH_STATS.map(key => [key, Math.ceil(hatchling[key] * 1.5)])) as KithStats;
-}

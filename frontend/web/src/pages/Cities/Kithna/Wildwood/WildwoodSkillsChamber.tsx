@@ -4,7 +4,8 @@ import SkillsChamber, { type CombatCommands } from "@/components/skillChamber/sk
 import { usePetStorage } from "@/components/Hatchery/pages/storage/usePetStorage";
 import { useAuth } from "@/app/providers/useAuth";
 import type { BattleMp } from "@shared/battle/mana";
-import KithProgression from "@/components/Skills/KithProgression";
+import { useKithProgression } from "@/components/Skills/useKithProgression";
+import { ProgressionControl } from "@/components/Skills/KithProgression";
 
 const knownStages = new Set([
   "hatchling", "lowform", "highform", "legion",
@@ -57,6 +58,10 @@ export default function WildwoodSkillsChamber({ petId, refreshSignal, battleMp, 
   }, [user?.id, petId, refreshSignal, traitKey]);
 
 
+  const eligible = !!pet && !!validStage && !pet.ran_away && !pet.runaway_at;
+  const localProgression = useKithProgression(pet?.id, eligible && !combat?.progression);
+  const progression = combat?.progression ?? localProgression;
+
   if (!user || loading || error || !pet || !validStage) {
     return (
       <section className="ww-skills-notice" aria-label="Skills Chamber" aria-busy={loading}>
@@ -76,7 +81,10 @@ export default function WildwoodSkillsChamber({ petId, refreshSignal, battleMp, 
 
   const traitReady = trait?.key === traitKey && !traitError;
   return <SkillsChamber key={pet.id}
-    progressionControl={!combat && ["light_starter","kithna_clodian"].includes(pet.species ?? "") ? <KithProgression key={pet.id} petId={pet.id} onSaved={() => void reload()} /> : undefined}
+    progression={eligible ? progression : undefined}
+    progressionControl={!combat && eligible
+      ? <ProgressionControl progression={progression} key={pet.id} petId={pet.id} onSaved={() => void reload()} />
+      : undefined}
     combat={combat ? {
       ...combat,
       commandAction: combat.commandAction ?? <button type="button" className="dp-btn dp-btn--yellow" disabled>Battle</button>,

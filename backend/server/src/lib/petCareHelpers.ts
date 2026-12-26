@@ -76,7 +76,8 @@ export async function hydratePassiveTrait<T extends Record<string, unknown>>(
 
   const { data, error } = await query.maybeSingle();
 
-  if (error || !data) return pet;
+  if (error) throw error;
+  if (!data) return pet;
 
   return {
     ...pet,

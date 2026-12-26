@@ -1,19 +1,6 @@
-export type PetStage =
-  | "egg"
-  | "hatchling"
-  | "lowform"
-  | "highform"
-  | "legion"
-  | "mythical_legendary";
+import { PET_STAGES as PET_STAGE_ORDER, type PetStage } from "@shared/types/petStages";
 
-export const PET_STAGE_ORDER: PetStage[] = [
-  "egg",
-  "hatchling",
-  "lowform",
-  "highform",
-  "legion",
-  "mythical_legendary",
-];
+export { PET_STAGE_ORDER, type PetStage };
 
 export function safeStage(stage: string | null | undefined): PetStage {
   const normalized = String(stage ?? "")

@@ -5,7 +5,7 @@ import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "../../../lib/supabaseAdmin";
 import { logger } from "../../../lib/logger";
 import { rollIV, sumStats } from "../../../lib/stats/individualValues";
-import { rollPersonality } from "../../../pets/personalities";
+import { resolvePersonality } from "../../../pets/personalities";
 import { sanitizeGrowthStrongStats, sanitizeGrowthWeakStat } from "../../../pets/growthTraits";
 import { STARTERS } from "../../routePets/starters";
 import { HATCH_ALLOCATION_POINTS } from "../../routePets/petsType";
@@ -62,17 +62,9 @@ export async function buildRegistryCandidate(egg: EggRow) {
   ) return null;
   const iv = egg.egg_iv ?? rollIV(allocation);
   if (sumStats(iv) !== allocation) throw new Error("Invalid hatch stat roll.");
-  let personalityId = egg.personality_id;
-  let personalityKey = egg.personality_key;
-  if (personalityId && !personalityKey) {
-    const { data, error } = await supabaseAdmin.from("personalities").select("key").eq("id", personalityId).maybeSingle();
-    if (error) throw error;
-    personalityKey = data?.key;
-  }
-  if (!personalityId || !personalityKey) {
-    const rolled = await rollPersonality();
-    personalityId = rolled?.id; personalityKey = rolled?.key;
-  }
+  const personality = await resolvePersonality(egg.personality_id, egg.personality_key);
+  const personalityId = personality?.id ?? null;
+  const personalityKey = personality?.key ?? null;
   let passiveId = egg.passive_trait_id;
   let passiveKey = egg.passive_trait_key;
   if (!passiveId && !passiveKey) {

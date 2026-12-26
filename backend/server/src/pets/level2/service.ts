@@ -7,7 +7,11 @@ import { findPetSpeciesById } from "../../shared/pets/species/all-species";
 import { isVoidborneLine } from "../../shared/pets/species/voidborne";
 
 const allocationEligible = (pet: { species: string | null; stage: string; line: string; ran_away: boolean }) =>
-  pet.stage !== "egg" && !pet.ran_away && !isVoidborneLine(pet.line) && !!findPetSpeciesById(pet.species);
+  pet.stage !== "egg" &&
+  pet.stage !== "pre_hatchling" &&
+  !pet.ran_away &&
+  !isVoidborneLine(pet.line) &&
+  !!findPetSpeciesById(pet.species);
 
 function parseDatabase<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);

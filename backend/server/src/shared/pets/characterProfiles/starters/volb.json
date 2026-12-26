@@ -1322,7 +1322,7 @@
         "implementation_approved": false,
         "combat_enabled": false,
         "automatic_grant": false,
-        "notes": "Design-only Storm milestones. Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3; MAGI controls magical power. Special skills require approved MP costs; basic physical attacks are free. Costs and effects remain undecided. Design Lowform Voltaire uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_voltaire.png. Live registry still uses Voltlet; runtime mapping unchanged.",
+        "notes": "Design-only Storm milestones. Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3; MAGI controls magical power. Special skills require approved MP costs; basic physical attacks are free. Costs and effects remain undecided. Design Lowform Voltaire uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_voltaire.png.",
         "selection_count": 1,
         "selection_method": "player_choice",
         "display_role_labels": false,

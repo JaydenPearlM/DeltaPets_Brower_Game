@@ -44,13 +44,13 @@
 
   "evolution": {
     "hatchling": "Magmado",
-    "lowform": "Magmado",
+    "lowform": "Magmoped",
     "highform": "Magmado",
     "legion": "Magmado",
     "mythical_legendary": null,
 
     "line_finalized": false,
-    "factory_default_note": "In kithna-species.ts, lowform, highform, and legion currently default to the hatchling because no later forms have been defined yet."
+    "factory_default_note": "Lowform is named but locked. Highform and Legion retain the hatchling name as a placeholder."
   },
 
   "lore": {
@@ -808,8 +808,8 @@
   "progression": {
     "contract_version": 1,
     "status": "PROPOSED",
-    "species_definition_is_authoritative_for_base_stats": null,
-    "base_stats_reference": "Profile and registry egg stats differ; preserve both pending an explicit source-of-truth decision.",
+    "species_definition_is_authoritative_for_base_stats": false,
+    "base_stats_reference": "Profile egg stats are reference-only; live kithna-species.ts remains authoritative.",
     "preserve_existing_hatch_bonus_and_individual_stat_rolls": true,
     "experience": {
       "progression_group": "species_specific",

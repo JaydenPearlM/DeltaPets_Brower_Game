@@ -32,6 +32,7 @@ import {
   EYE_COLORS,
   MOUTH_STYLES,
 } from "@/components/Profile/Customization/avatarCatalog";
+import { preHatchlingDisplay } from "@/kith/registry/preHatchlingPortraits";
 import { getStarterPortrait } from "@/kith/registry/starterPortraits";
 import { getKithnaPortrait } from "@/kith/registry/kithnaPortraits";
 import ClosedAlphaRibbon from "./ClosedAlphaRibbon";
@@ -640,9 +641,10 @@ export default function ProfilePage({ pageName: _pageName }: ProfilePageProps) {
       : [];
 
   const activePet = allPets.find((pet) => pet.is_active) ?? null;
-  const activePetImage =
+  const pre = preHatchlingDisplay(activePet?.stage, activePet?.line);
+  const activePetImage = pre ? pre.portrait :
     getStarterPortrait(activePet?.species, activePet?.stage) ||
-    getKithnaPortrait(activePet?.species) ||
+    getKithnaPortrait(activePet?.species, activePet?.stage) ||
     getKithnaPortrait(activePet?.name) ||
     getStarterPortrait(activePet?.name) ||
     activePet?.portrait_url ||

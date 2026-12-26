@@ -28,7 +28,7 @@
 
   "evolution": {
     "hatchling": "Kindlekin",
-    "lowform": "Moltikin",
+    "lowform": "Moltikyn",
     "highform": "Magnakyn",
     "legion": "Lavakyn",
     "mythical_legendary": null
@@ -1391,7 +1391,7 @@
         "implementation_approved": false,
         "combat_enabled": false,
         "automatic_grant": false,
-        "notes": "Fire design reference only, not an unlock table or playable registry. Descriptions are themes, not approved mechanics. Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3. MAGI determines magical power. Physical basic attacks are free; special skills require approved MP costs. Existing Mend costs 1 MP. Proposed costs remain null. Design Lowform Moltikin uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_moltikin.png. Live registry still uses Moltikyn; runtime mapping unchanged.",
+        "notes": "Fire design reference only, not an unlock table or playable registry. Descriptions are themes, not approved mechanics. Maximum MP = (base Mana + allocated Mana + applicable passive Mana) * 3. MAGI determines magical power. Physical basic attacks are free; special skills require approved MP costs. Existing Mend costs 1 MP. Proposed costs remain null. Design Lowform Moltikyn uses verified frontend/web/src/kith/assets/startepets/lowform/lowform_moltikin.png.",
         "selection_count": 1,
         "selection_method": "player_choice",
         "display_role_labels": false,
@@ -1560,11 +1560,11 @@
     "lowform_design_reference": {
       "status": "PROPOSED",
       "implementation_approved": false,
-      "requested_name": "Moltikin",
+      "requested_name": "Moltikyn",
       "preserved_profile_name": "Moltikyn",
       "requested_asset_filename": "moltikin.png",
       "verified_asset_path": "frontend/web/src/kith/assets/startepets/lowform/lowform_moltikin.png",
-      "notes": "Design profile now uses Moltikin; live registry retains Moltikyn. Verified asset path unchanged; requested moltikin.png is not the actual filename."
+      "notes": "The profile and registry use Moltikyn. The existing artwork filename remains lowform_moltikin.png."
     }
   },
 

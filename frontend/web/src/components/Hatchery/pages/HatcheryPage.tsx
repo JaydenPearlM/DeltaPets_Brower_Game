@@ -25,6 +25,7 @@ import {
   VELUNE,
 } from "@shared/pets/species";
 import { getStarterPortrait } from "@/kith/registry/starterPortraits";
+import { preHatchlingDisplay } from "@/kith/registry/preHatchlingPortraits";
 import { getKithnaPortrait } from "@/kith/registry/kithnaPortraits";
 import "./HatcheryPage.css";
 
@@ -596,8 +597,9 @@ function HatchRevealOverlay({
       </div>
     );
   }
-  const petName = result.pet?.name ?? "Unknown Kith";
-  const portrait =
+  const pre = preHatchlingDisplay(result.pet?.stage, result.pet?.line ?? eggRef?.line);
+  const petName = pre?.name ?? result.pet?.name ?? "Unknown Kith";
+  const portrait = pre ? pre.portrait :
     getKithnaPortrait(eggRef?.species) ||
     getKithnaPortrait(petName) ||
     getStarterPortrait(eggRef?.species) ||
@@ -621,7 +623,7 @@ function HatchRevealOverlay({
               <img
                 className="hatchRevealCreatureImage"
                 src={portrait}
-                alt={`${petName} hatchling`}
+                alt={pre ? petName : `${petName} hatchling`}
               />
             ) : (
               <>
